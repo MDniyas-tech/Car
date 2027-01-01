@@ -19,8 +19,11 @@ import {
  * - City decorations: planter boxes with shrubs, safety bollards, animated waving flags, LED totems
  */
 export class CityDistrict {
-  constructor(scene, track) {
-    this.scene = scene;
+  constructor(rootScene, track) {
+    this.rootScene = rootScene;
+    this.group = new THREE.Group();
+    this.rootScene.add(this.group);
+    this.scene = this.group;
     this.track = track;
     this.facadeMats = [];
     this.streetLampMats = [];

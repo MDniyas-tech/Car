@@ -54,11 +54,16 @@ class ApexGTGame {
     this.slowMoTimer = 0;
     this.photoMode = false;
 
-    // URL query flags: ?shot=1..6 (frozen camera bookmark), ?perf=1 (perf overlay), ?bot=1 (bot driver)
+    // URL query flags: ?shot=1..6 (frozen camera bookmark), ?perf=1 (perf overlay), ?bot=1 (bot driver), ?circuit=desert
     const params = new URLSearchParams(window.location.search);
     this.bookmarkShot = parseInt(params.get('shot') || '0', 10) || 0;
     this.showPerf = params.get('perf') === '1';
     this.botDrive = params.get('bot') === '1';
+    const circuitParam = params.get('circuit');
+    if (circuitParam) {
+      const match = CIRCUITS.find((c) => c.id === circuitParam);
+      if (match) this.selectedCircuit = match;
+    }
 
     this._initRenderer();
     this._initWorld();
@@ -129,6 +134,12 @@ class ApexGTGame {
     this.energyFX = new EnergyFXSystem(this.scene, this.track);
     this.atmosphere = new AtmosphereSystem(this.scene);
     this.atmosphere.setWeather(this.selectedWeather);
+
+    // Hide modern city skyline, metropolis & city traffic when racing on the Sahara Desert biome!
+    const isDesert = this.selectedCircuit.biome === 'desert';
+    if (this.city?.group) this.city.group.visible = !isDesert;
+    if (this.metropolis?.group) this.metropolis.group.visible = !isDesert;
+    if (this.traffic?.group) this.traffic.group.visible = !isDesert;
   }
 
   _initCars() {
@@ -335,6 +346,9 @@ class ApexGTGame {
   _syncClockEffects(sample) {
     this.env.applyClockSample(sample);
     const nf = sample.nightFactor;
+    if (this.selectedCircuit?.biome === 'desert' && this.scene.fog && nf < 0.65) {
+      this.scene.fog.color.lerp(new THREE.Color(0xdca970), 1 - nf * 0.8);
+    }
     this.city?.setNightFactor(nf);
     this.traffic?.setNightFactor(nf);
     const isNight = nf > 0.55;
@@ -365,6 +379,10 @@ class ApexGTGame {
     if (this.postFX) {
       this.postFX.applyTimePreset(preset);
     }
+    if (this.selectedCircuit?.biome === 'desert' && this.scene.fog && !preset.ambientNight) {
+      this.scene.fog.color.setHex(0xdca970);
+      this.scene.fog.density = Math.max(this.scene.fog.density, 0.0017);
+    }
   }
 
   resetGrid() {
@@ -386,6 +404,11 @@ class ApexGTGame {
     this.track = new RaceTrack(this.scene, circuit);
     this.track.setRacingLineVisible(this.racingLineOn);
     this.track.setNightMode(this._lastNightBool || false);
+    const isDesert = circuit.biome === 'desert';
+    if (this.city?.group) this.city.group.visible = !isDesert;
+    if (this.metropolis?.group) this.metropolis.group.visible = !isDesert;
+    if (this.traffic?.group) this.traffic.group.visible = !isDesert;
+    this.applyTimePreset(this.selectedTime);
     this.hud.setupMinimap(this.track.getMinimapPoints(3), this.track.bounds, this.cars);
     if (this.city) this.city.track = this.track;
     if (this.metropolis) this.metropolis.track = this.track;
@@ -741,7 +764,7 @@ class ApexGTGame {
               this.finishOrbit = true;
               this.slowMoTimer = 1.65; // dramatic slow-motion photo-finish beat!
               this.audio.playLapChime(true);
-              this.hud.showResults(this._getStandings(), this.player, this.raceTime);
+              this.hud.showResults(this._getStandings(), this.player, this.raceTime, this.selectedCircuit.name);
             }
           } else if (car.isPlayer && this.mode === 'racing') {
             this.audio.playLapChime(false);

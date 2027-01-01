@@ -760,11 +760,11 @@ export class RaceHUD {
     void standings;
   }
 
-  showResults(standings, player, raceTime) {
+  showResults(standings, player, raceTime, circuitName = 'Autodromo Verde') {
     const pos = standings.indexOf(player) + 1;
     const titles = ['Victory!', 'Runner-Up!', 'Podium Finish!'];
     this.elResTitle.textContent = pos <= 3 ? titles[pos - 1] : `Finished P${pos}`;
-    this.elResSubtitle.textContent = `Total Time: ${formatTime(raceTime)} • Autodromo Verde GP`;
+    this.elResSubtitle.textContent = `Total Time: ${formatTime(raceTime)} • ${circuitName}`;
     this.elResPos.textContent = `P${pos}`;
     this.elResBest.textContent = formatTime(player.bestLapTime);
     this.elResTop.textContent = `${Math.round(player.topSpeedKmh)} km/h`;

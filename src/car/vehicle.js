@@ -427,14 +427,17 @@ export class Vehicle {
             this.yaw,
             clamp(this.speedKmh * 0.018, 0.7, 2.0)
           );
+          const mudPlumeCol = track?.isDesert
+            ? (Math.random() > 0.42 ? 0xa46234 : 0xd09a64)
+            : (Math.random() > 0.4 ? 0x5c422c : 0x7c5c3e);
           vfx.emitSmoke(
             this.x + nfx * (rearOffset - 0.45) + nrx * tx,
             this.y + 0.14,
             this.z + nfz * (rearOffset - 0.45) + nrz * tx,
-            Math.random() > 0.4 ? 0x5c422c : 0x7c5c3e,
+            mudPlumeCol,
             1.15 + (this.speedKmh / 240) * 0.75,
-            0.48,
-            1.1,
+            track?.isDesert ? 0.54 : 0.48,
+            1.15,
             this.vx * 0.28,
             this.vz * 0.28
           );

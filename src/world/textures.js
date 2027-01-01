@@ -1260,3 +1260,140 @@ export function createGarageBayTexture() {
   return tex;
 }
 
+/**
+ * Generates wind-rippled Sahara desert sand dune PBR textures (albedo + bump).
+ */
+export function createDesertSandTextures() {
+  const s = 512;
+  const aC = makeCanvas(s, s);
+  const bC = makeCanvas(s, s);
+  const aCtx = aC.getContext('2d');
+  const bCtx = bC.getContext('2d');
+  const aImg = aCtx.createImageData(s, s);
+  const bImg = bCtx.createImageData(s, s);
+  const rand = mulberry32(49201);
+
+  for (let y = 0; y < s; y++) {
+    for (let x = 0; x < s; x++) {
+      const idx = (y * s + x) * 4;
+      const u = x / s;
+      const v = y / s;
+      // Aeolian wind ripples warped gently by fBm noise
+      const warp = fbm2D(u * 4.5 + 1.2, v * 4.5 + 2.8, 3);
+      const ripple = Math.sin((u * 26.0 + v * 11.0 + warp * 2.8) * Math.PI * 2) * 0.5 + 0.5;
+      const macro = fbm2D(u * 3.0 + 5.1, v * 3.0 + 1.4, 4);
+      const grain = (rand() - 0.5) * 0.08;
+      const h = Math.max(0, Math.min(1, ripple * 0.42 + macro * 0.58 + grain));
+
+      // Rich sun-baked golden-ochre to warm terracotta sand tones
+      aImg.data[idx] = Math.round(176 + h * 54);
+      aImg.data[idx + 1] = Math.round(132 + h * 46);
+      aImg.data[idx + 2] = Math.round(80 + h * 34);
+      aImg.data[idx + 3] = 255;
+
+      const bh = Math.round(h * 255);
+      bImg.data[idx] = bh;
+      bImg.data[idx + 1] = bh;
+      bImg.data[idx + 2] = bh;
+      bImg.data[idx + 3] = 255;
+    }
+  }
+  aCtx.putImageData(aImg, 0, 0);
+  bCtx.putImageData(bImg, 0, 0);
+  return {
+    map: configureTexture(aC, 22, 22, true),
+    bumpMap: configureTexture(bC, 22, 22, false),
+  };
+}
+
+/**
+ * Generates authentic Desert Mud / Wet Wadi Red-Clay track PBR textures
+ * (sun-cracked ochre shoulders blending into slick wet terracotta tire ruts & puddles!).
+ */
+export function createDesertMudTextures() {
+  const s = 512;
+  const aC = makeCanvas(s, s);
+  const rC = makeCanvas(s, s);
+  const bC = makeCanvas(s, s);
+  const aCtx = aC.getContext('2d');
+  const rCtx = rC.getContext('2d');
+  const bCtx = bC.getContext('2d');
+  const aImg = aCtx.createImageData(s, s);
+  const rImg = rCtx.createImageData(s, s);
+  const bImg = bCtx.createImageData(s, s);
+  const rand = mulberry32(91377);
+
+  for (let y = 0; y < s; y++) {
+    for (let x = 0; x < s; x++) {
+      const idx = (y * s + x) * 4;
+      const u = x / s;
+      const v = y / s;
+      const edge = Math.abs(u - 0.5) * 2.0; // 0 = center, 1 = shoulder
+
+      // Twin compacted wet mud tire ruts down racing groove
+      const rutL = Math.exp(-Math.pow((u - 0.30) / 0.10, 2));
+      const rutR = Math.exp(-Math.pow((u - 0.70) / 0.10, 2));
+      const rut = Math.min(1, rutL + rutR);
+      const puddleNoise = fbm2D(u * 5.0 + 3.1, v * 8.0 + 2.2, 4);
+      const wetness = Math.max(0, Math.min(1, rut * 0.72 + (puddleNoise - 0.42) * 1.15 - edge * 0.35));
+
+      const clods = fbm2D(u * 20.0, v * 28.0, 3);
+      const fine = (rand() - 0.5) * 0.10;
+      const dryClay = Math.max(0, Math.min(1, clods * 0.78 + edge * 0.28 + fine));
+
+      // Wet dark terracotta-brown mud in center ruts vs warm baked desert clay on shoulders
+      const rCol = (158 + dryClay * 42) * (1 - wetness * 0.52);
+      const gCol = (108 + dryClay * 32) * (1 - wetness * 0.58);
+      const bCol = (66 + dryClay * 20) * (1 - wetness * 0.62);
+
+      aImg.data[idx] = Math.round(rCol);
+      aImg.data[idx + 1] = Math.round(gCol);
+      aImg.data[idx + 2] = Math.round(bCol);
+      aImg.data[idx + 3] = 255;
+
+      // Glossy low-roughness puddles inside mud ruts, matte powdery clay outside
+      const rough = Math.round(Math.max(40, Math.min(245, 228 - wetness * 172 + fine * 35)));
+      rImg.data[idx] = rough;
+      rImg.data[idx + 1] = rough;
+      rImg.data[idx + 2] = rough;
+      rImg.data[idx + 3] = 255;
+
+      const bump = Math.round(Math.max(0, Math.min(255, (0.55 - rut * 0.38 + (clods - 0.5) * 0.45 + edge * 0.25) * 255)));
+      bImg.data[idx] = bump;
+      bImg.data[idx + 1] = bump;
+      bImg.data[idx + 2] = bump;
+      bImg.data[idx + 3] = 255;
+    }
+  }
+  aCtx.putImageData(aImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+  bCtx.putImageData(bImg, 0, 0);
+  return {
+    map: configureTexture(aC, 1, 1, true),
+    roughnessMap: configureTexture(rC, 1, 1, false),
+    bumpMap: configureTexture(bC, 1, 1, false),
+  };
+}
+
+/**
+ * Generates stratified red-sandstone & dusty ochre desert rally berm texture.
+ */
+export function createDesertBermTexture() {
+  const s = 128;
+  const c = makeCanvas(s, s);
+  const ctx = c.getContext('2d');
+  const rand = mulberry32(60412);
+  ctx.fillStyle = '#a86e42';
+  ctx.fillRect(0, 0, s, s);
+  for (let i = 0; i < 8; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#bd8150' : '#8d5631';
+    ctx.fillRect(0, i * (s / 8), s, s / 8 - 1);
+  }
+  for (let i = 0; i < 1400; i++) {
+    const shade = 115 + Math.floor(rand() * 75);
+    ctx.fillStyle = `rgba(${shade}, ${Math.floor(shade * 0.68)}, ${Math.floor(shade * 0.42)}, 0.42)`;
+    ctx.fillRect(rand() * s, rand() * s, 3, 2);
+  }
+  return configureTexture(c, 1, 1, true);
+}
+

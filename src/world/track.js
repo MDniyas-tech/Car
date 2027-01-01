@@ -10,6 +10,9 @@ import {
   createBrakeBoardTexture,
   createCheckeredTexture,
   createCurbTexture,
+  createDesertBermTexture,
+  createDesertMudTextures,
+  createDesertSandTextures,
   createGarageBayTexture,
   createGlowTexture,
   createGrassTextures,
@@ -28,6 +31,7 @@ export class RaceTrack {
     this.rootScene.add(this.scene);
     this.circuit = circuit || CIRCUITS[0];
     this.isMud = this.circuit.surface === 'mud';
+    this.isDesert = this.circuit.biome === 'desert';
 
     this.samples = TRACK_CONFIG.samples;
     this.roadHalfWidth = TRACK_CONFIG.roadHalfWidth;
@@ -57,12 +61,14 @@ export class RaceTrack {
     this._buildGuardrailsAndTireWalls();
     this._buildStartFinishGantryAndGrid();
     this._buildTerrainAndWater();
-    this._buildMountains();
+    if (this.isDesert) this._buildDesertMesas();
+    else this._buildMountains();
     this._buildGrandstandsAndPitWall();
-    this._buildTreesAndScenery();
+    if (this.isDesert) this._buildDesertFlora();
+    else this._buildTreesAndScenery();
     this._buildFloodlightsAndBoards();
-    this._buildNeonArchitecture();
-    this._buildPlanarReflections();
+    if (!this.isDesert) this._buildNeonArchitecture();
+    if (!this.isDesert) this._buildPlanarReflections();
     this._buildRacingLine();
   }
 
@@ -180,15 +186,19 @@ export class RaceTrack {
   }
 
   _buildRoad() {
-    const texSet = this.isMud ? createMudTextures() : createAsphaltTextures();
+    const texSet = this.isDesert
+      ? createDesertMudTextures()
+      : this.isMud
+      ? createMudTextures()
+      : createAsphaltTextures();
     const roadGeo = this._buildRibbonGeometry(-this.roadHalfWidth, this.roadHalfWidth, 0.08, 0.048);
     const roadMat = new THREE.MeshStandardMaterial({
       map: texSet.map,
       roughnessMap: texSet.roughnessMap,
       bumpMap: texSet.bumpMap,
-      bumpScale: this.isMud ? 0.16 : 0.045,
-      roughness: this.isMud ? 0.76 : 0.88,
-      metalness: this.isMud ? 0.08 : 0.06,
+      bumpScale: this.isDesert ? 0.22 : this.isMud ? 0.16 : 0.045,
+      roughness: this.isDesert ? 0.72 : this.isMud ? 0.76 : 0.88,
+      metalness: this.isDesert ? 0.06 : this.isMud ? 0.08 : 0.06,
     });
     const roadMesh = new THREE.Mesh(roadGeo, roadMat);
     roadMesh.receiveShadow = true;
@@ -202,7 +212,7 @@ export class RaceTrack {
       0.04
     );
     const baseMat = new THREE.MeshStandardMaterial({
-      color: this.isMud ? 0x3b2a1c : 0x26282c,
+      color: this.isDesert ? 0x7d4c2a : this.isMud ? 0x3b2a1c : 0x26282c,
       roughness: 0.96,
       metalness: 0.02,
     });
@@ -212,13 +222,21 @@ export class RaceTrack {
   }
 
   _buildCurbsAndRunoff() {
-    const curbTex = this.isMud ? createMudBermTexture() : createCurbTexture();
-    const gravelTex = this.isMud ? createMudBermTexture() : createGravelTexture();
+    const curbTex = this.isDesert
+      ? createDesertBermTexture()
+      : this.isMud
+      ? createMudBermTexture()
+      : createCurbTexture();
+    const gravelTex = this.isDesert
+      ? createDesertBermTexture()
+      : this.isMud
+      ? createMudBermTexture()
+      : createGravelTexture();
 
-    // Runoff beds along both sides (churned earth for Mud Rally, gravel for GP asphalt)
+    // Runoff beds along both sides (red-clay berms for Desert, churned earth for Mud Rally, gravel for GP)
     const runoffMat = new THREE.MeshStandardMaterial({
       map: gravelTex,
-      color: this.isMud ? 0x6b5038 : 0xffffff,
+      color: this.isDesert ? 0xc08a58 : this.isMud ? 0x6b5038 : 0xffffff,
       roughness: 0.98,
       metalness: 0.0,
     });
@@ -494,7 +512,9 @@ export class RaceTrack {
     group.add(rightP);
 
     const beamGeo = new THREE.BoxGeometry(span + 1.6, 2.35, 1.5);
-    const bannerTex = this.isMud
+    const bannerTex = this.isDesert
+      ? createBannerTexture('SAHARA WADI', 'DESERT MUD RAID', '#2e180c', '#f59e0b')
+      : this.isMud
       ? createBannerTexture('MUDSTONE', 'RALLYCROSS STAGE', '#271a0f', '#f59e0b')
       : createBannerTexture('APEX GT', 'GRAND PRIX CIRCUIT', '#0e1218', '#ff4a2e');
     const bannerMat = new THREE.MeshStandardMaterial({ map: bannerTex, roughness: 0.42, metalness: 0.25 });
@@ -605,7 +625,7 @@ export class RaceTrack {
   }
 
   _buildTerrainAndWater() {
-    const grass = createGrassTextures();
+    const terrainTex = this.isDesert ? createDesertSandTextures() : createGrassTextures();
     const size = 1280;
     const segs = 128;
     const geo = new THREE.PlaneGeometry(size, size, segs, segs);
@@ -620,16 +640,19 @@ export class RaceTrack {
       const trackY = info.point.y;
       const d = info.dist;
 
-      // Natural rolling alpine terrain
-      const hills =
-        (fbm2D(x * 0.0036 + 10, z * 0.0036 + 4, 4) - 0.35) * 34 +
-        Math.pow(smoothstep(320, 620, Math.hypot(x, z)), 1.6) * 85;
+      // Sculpted wind-blown Sahara sand dunes vs rolling alpine hills
+      const hills = this.isDesert
+        ? Math.sin(x * 0.016 + z * 0.008 + fbm2D(x * 0.005, z * 0.005, 3) * 4.2) * 11.5 +
+          (fbm2D(x * 0.0032 + 6, z * 0.0032 + 11, 4) - 0.35) * 32 +
+          Math.pow(smoothstep(340, 620, Math.hypot(x, z)), 1.45) * 58
+        : (fbm2D(x * 0.0036 + 10, z * 0.0036 + 4, 4) - 0.35) * 34 +
+          Math.pow(smoothstep(320, 620, Math.hypot(x, z)), 1.6) * 85;
 
-      // Lake basin inside east-central infield
+      // Lake / desert oasis mud waterhole basin inside east-central infield
       const lakeDist = Math.hypot((x - 42) * 1.15, (z - 15) * 0.9);
       const lakeDip = (1 - smoothstep(45, 130, lakeDist)) * 10.5;
 
-      // Smoothly flatten beneath the road and gravel runoff so terrain never clips asphalt
+      // Smoothly flatten beneath the road and runoff so terrain never clips the track
       const roadBlend = smoothstep(this.barrierOffset + 2, this.barrierOffset + 38, d);
       const yBase = trackY - 0.32;
       const yNatural = hills - lakeDip;
@@ -640,21 +663,219 @@ export class RaceTrack {
 
     geo.computeVertexNormals();
     const mat = new THREE.MeshStandardMaterial({
-      map: grass.map,
-      bumpMap: grass.bumpMap,
-      bumpScale: 0.25,
-      roughness: 0.94,
+      map: terrainTex.map,
+      bumpMap: terrainTex.bumpMap,
+      bumpScale: this.isDesert ? 0.38 : 0.25,
+      roughness: this.isDesert ? 0.92 : 0.94,
       metalness: 0.0,
     });
     const terrain = new THREE.Mesh(geo, mat);
     terrain.receiveShadow = true;
     this.scene.add(terrain);
 
-    // Real-time Planar Mirror Lake Reflector (reflects sky, clouds, trees & snowy peaks!)
-    this.lakeReflector = createLakeReflector(118, { textureWidth: 384, textureHeight: 384, color: 0xa2c6e6 });
+    // Real-time Planar Mirror Lake / Desert Oasis waterhole reflector
+    this.lakeReflector = createLakeReflector(this.isDesert ? 96 : 118, {
+      textureWidth: 384,
+      textureHeight: 384,
+      color: this.isDesert ? 0x6b7c54 : 0xa2c6e6,
+    });
     this.lakeReflector.position.set(42, -1.65, 15);
     this.waterMesh = this.lakeReflector;
     this.scene.add(this.lakeReflector);
+  }
+
+  _buildDesertMesas() {
+    // Stratified red-rock sandstone flat-topped mesas & buttes ringing the desert horizon
+    const count = 26;
+    const rand = mulberry32(99104);
+    const mesaMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.96,
+      metalness: 0.02,
+      flatShading: false,
+    });
+    const cBase = new THREE.Color(0x9a5634);
+    const cBand1 = new THREE.Color(0xc27748);
+    const cBand2 = new THREE.Color(0x7a3e24);
+    const cTop = new THREE.Color(0xb8764a);
+    const tmp = new THREE.Color();
+
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + (rand() - 0.5) * 0.1;
+      const dist = 540 + rand() * 190;
+      const rBot = 105 + rand() * 90;
+      const rTop = rBot * (0.42 + rand() * 0.25); // flat-topped mesa silhouette!
+      const h = 68 + rand() * 95;
+
+      const geo = new THREE.CylinderGeometry(rTop, rBot, h, 22, 8, false);
+      const pos = geo.attributes.position;
+      const cols = new Float32Array(pos.count * 3);
+      for (let v = 0; v < pos.count; v++) {
+        const vx = pos.getX(v);
+        const vy = pos.getY(v);
+        const vz = pos.getZ(v);
+        const hNorm = clamp((vy + h * 0.5) / h, 0, 1);
+        const warp = fbm2D(vx * 0.015 + i * 2.3, vz * 0.015 + i * 1.1, 3);
+        const terrace = Math.sin(hNorm * Math.PI * 7.0) * 0.06;
+        const radScale = 1 + (warp - 0.45) * 0.34 + terrace;
+        pos.setXYZ(v, vx * radScale, vy + (warp - 0.5) * 8 * hNorm, vz * radScale);
+
+        // Stratified horizontal desert sedimentary rock bands
+        const strata = Math.sin(hNorm * 16.0 + warp * 2.2) * 0.5 + 0.5;
+        tmp.copy(cBase).lerp(cBand1, strata).lerp(cBand2, smoothstep(0.6, 0.85, Math.sin(hNorm * 9.0) * 0.5 + 0.5) * 0.55);
+        if (hNorm > 0.92) tmp.lerp(cTop, 0.7);
+        cols[v * 3] = tmp.r;
+        cols[v * 3 + 1] = tmp.g;
+        cols[v * 3 + 2] = tmp.b;
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, mesaMat);
+      mesh.position.set(Math.cos(a) * dist, h * 0.38 - 14, Math.sin(a) * dist);
+      mesh.rotation.y = rand() * Math.PI;
+      mesh.scale.set(1.3 + rand() * 0.8, 1, 0.8 + rand() * 0.5);
+      this.scene.add(mesh);
+    }
+  }
+
+  _buildDesertFlora() {
+    // Authentic Sahara / Baja desert props: Oasis Date Palms, Saguaro Cacti, Red-Rock Boulders & Rally Flags
+    const rand = mulberry32(55210);
+    const groundYAt = (x, z, info) => {
+      const hills =
+        Math.sin(x * 0.016 + z * 0.008 + fbm2D(x * 0.005, z * 0.005, 3) * 4.2) * 11.5 +
+        (fbm2D(x * 0.0032 + 6, z * 0.0032 + 11, 4) - 0.35) * 32 +
+        Math.pow(smoothstep(340, 620, Math.hypot(x, z)), 1.45) * 58;
+      const roadBlend = smoothstep(this.barrierOffset + 2, this.barrierOffset + 38, info.dist);
+      return (info.point.y - 0.32) * (1 - roadBlend) + Math.max(hills, -1.5) * roadBlend;
+    };
+
+    // 1. Oasis Date Palms clustered around the east-central mud waterhole
+    const palmTrunkMat = new THREE.MeshStandardMaterial({ color: 0x7c5a3c, roughness: 0.96 });
+    const palmLeafMat = new THREE.MeshStandardMaterial({ color: 0x4b6e37, roughness: 0.85, side: THREE.DoubleSide });
+    for (let i = 0; i < 28; i++) {
+      const ang = (i / 28) * Math.PI * 2 + (rand() - 0.5) * 0.28;
+      const rad = 52 + rand() * 34;
+      const px = 42 + Math.cos(ang) * rad / 1.15;
+      const pz = 15 + Math.sin(ang) * rad / 0.9;
+      const h = 7.5 + rand() * 5.2;
+      const lean = (rand() - 0.5) * 0.18;
+      const pGroup = new THREE.Group();
+      pGroup.position.set(px, -1.0, pz);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.36, h, 7), palmTrunkMat);
+      trunk.position.y = h * 0.5;
+      trunk.rotation.z = lean;
+      trunk.castShadow = true;
+      pGroup.add(trunk);
+      for (let f = 0; f < 6; f++) {
+        const fa = (f / 6) * Math.PI * 2 + rand() * 0.3;
+        const frond = new THREE.Mesh(new THREE.ConeGeometry(0.95, 4.4, 4, 1, false), palmLeafMat);
+        frond.position.set(-Math.sin(lean) * h * 0.5, h * 0.95, 0);
+        frond.rotation.set(1.18, fa, 0);
+        frond.scale.set(0.7, 1, 0.22);
+        pGroup.add(frond);
+      }
+      this.scene.add(pGroup);
+    }
+
+    // 2. Instanced Saguaro Cacti scattered cleanly across desert dunes
+    const cactusMat = new THREE.MeshStandardMaterial({ color: 0x4a6f42, roughness: 0.86, metalness: 0.0 });
+    const cactusCount = 120;
+    const cTrunkGeo = new THREE.CylinderGeometry(0.32, 0.38, 6.2, 8);
+    const cArmGeo = new THREE.CylinderGeometry(0.22, 0.26, 2.4, 7);
+    const trunks = new THREE.InstancedMesh(cTrunkGeo, cactusMat, cactusCount);
+    const arms = new THREE.InstancedMesh(cArmGeo, cactusMat, cactusCount * 2);
+    trunks.castShadow = true;
+    const dummy = new THREE.Object3D();
+    let placed = 0;
+    let armIdx = 0;
+    let attempts = 0;
+    while (placed < cactusCount && attempts < 2400) {
+      attempts++;
+      const x = (rand() - 0.5) * 900;
+      const z = (rand() - 0.5) * 900;
+      if (Math.hypot((x - 42) * 1.15, (z - 15) * 0.9) < 98) continue;
+      const info = this._nearestTrackInfo(x, z, 3);
+      if (info.dist < this.barrierOffset + 15) continue;
+      const y = groundYAt(x, z, info);
+      if (y < -0.2) continue;
+
+      const sc = 0.72 + rand() * 0.75;
+      const yaw = rand() * Math.PI * 2;
+      dummy.position.set(x, y + 2.9 * sc, z);
+      dummy.rotation.set(0, yaw, 0);
+      dummy.scale.set(sc, sc, sc);
+      dummy.updateMatrix();
+      trunks.setMatrixAt(placed, dummy.matrix);
+
+      [-1, 1].forEach((side, si) => {
+        const ax = x + Math.cos(yaw) * side * 0.78 * sc;
+        const az = z - Math.sin(yaw) * side * 0.78 * sc;
+        dummy.position.set(ax, y + (si === 0 ? 3.2 : 3.9) * sc, az);
+        dummy.rotation.set(0, yaw, side * -0.18);
+        dummy.scale.set(sc, sc * (0.8 + rand() * 0.35), sc);
+        dummy.updateMatrix();
+        arms.setMatrixAt(armIdx++, dummy.matrix);
+      });
+      placed++;
+    }
+    trunks.count = placed;
+    arms.count = armIdx;
+    trunks.instanceMatrix.needsUpdate = true;
+    arms.instanceMatrix.needsUpdate = true;
+    this.scene.add(trunks, arms);
+
+    // 3. Weathered Red-Sandstone Desert Boulders
+    const rockGeo = new THREE.DodecahedronGeometry(2.4, 1);
+    const rPos = rockGeo.attributes.position;
+    for (let i = 0; i < rPos.count; i++) {
+      const f = 0.8 + fbm2D(rPos.getX(i) * 0.4 + 2, rPos.getZ(i) * 0.4 + 5, 2) * 0.5;
+      rPos.setXYZ(i, rPos.getX(i) * f, rPos.getY(i) * f * 0.72, rPos.getZ(i) * f);
+    }
+    rockGeo.computeVertexNormals();
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0xa4623c, roughness: 0.94, metalness: 0.02 });
+    const rocks = new THREE.InstancedMesh(rockGeo, rockMat, 160);
+    rocks.castShadow = true;
+    rocks.receiveShadow = true;
+    let rp = 0;
+    attempts = 0;
+    while (rp < 160 && attempts < 2200) {
+      attempts++;
+      const x = (rand() - 0.5) * 920;
+      const z = (rand() - 0.5) * 920;
+      if (Math.hypot((x - 42) * 1.15, (z - 15) * 0.9) < 88) continue;
+      const info = this._nearestTrackInfo(x, z, 3);
+      if (info.dist < this.barrierOffset + 10) continue;
+      const y = groundYAt(x, z, info);
+      if (y < -1.0) continue;
+      const sc = 0.65 + rand() * 2.2;
+      dummy.position.set(x, y + 0.45 * sc, z);
+      dummy.rotation.set(rand() * 0.4, rand() * Math.PI * 2, rand() * 0.4);
+      dummy.scale.set(sc * (0.9 + rand() * 0.5), sc * 0.75, sc * (0.9 + rand() * 0.5));
+      dummy.updateMatrix();
+      rocks.setMatrixAt(rp++, dummy.matrix);
+    }
+    rocks.count = rp;
+    rocks.instanceMatrix.needsUpdate = true;
+    this.scene.add(rocks);
+
+    // 4. Dakar / Baja orange-white rally raid checkpoint pennants flanking sandy bends
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.7 });
+    const flagMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0x7c2d12, emissiveIntensity: 0.2, roughness: 0.7, side: THREE.DoubleSide });
+    for (let i = 0; i < this.samples; i += 10) {
+      const p = this.points[i];
+      const r = this.rights[i];
+      [-1, 1].forEach((side) => {
+        const fx = p.x + r.x * side * (this.barrierOffset + 1.8);
+        const fz = p.z + r.z * side * (this.barrierOffset + 1.8);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 4.2, 6), poleMat);
+        pole.position.set(fx, p.y + 2.0, fz);
+        this.scene.add(pole);
+        const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.8), flagMat);
+        flag.position.set(fx + 0.48, p.y + 3.2, fz);
+        this.scene.add(flag);
+      });
+    }
   }
 
   _buildMountains() {
