@@ -1,0 +1,731 @@
+import { PAINT_PRESETS, TIME_PRESETS, WEATHER_PRESETS } from '../config/constants.js';
+import { CIRCUITS } from '../config/circuits.js';
+import { formatTime } from '../utils/math.js';
+
+export class RaceHUD {
+  constructor(root, callbacks = {}) {
+    this.root = root;
+    this.cb = callbacks;
+    this.selectedPaint = PAINT_PRESETS[0].id;
+    this.selectedCircuit = CIRCUITS[0].id;
+    this.selectedTime = 'golden';
+    this.selectedWeather = 'clear';
+    this.selectedLaps = 3;
+    this.racingLineOn = true;
+    this.muted = false;
+    this.toastTimer = 0;
+
+    this._renderShell();
+    this._cacheRefs();
+    this._bindEvents();
+  }
+
+  _renderShell() {
+    const swatches = PAINT_PRESETS.map(
+      (p) =>
+        `<button class="paint-swatch ${p.id === this.selectedPaint ? 'active' : ''}" data-paint="${p.id}" title="${p.name}" style="background:${p.swatch}"></button>`
+    ).join('');
+
+    const timeBtns = Object.values(TIME_PRESETS)
+      .map(
+        (t) =>
+          `<button class="seg-btn ${t.id === this.selectedTime ? 'active' : ''}" data-time="${t.id}">${t.label}</button>`
+      )
+      .join('');
+
+    const weatherBtns = Object.values(WEATHER_PRESETS)
+      .map(
+        (w) =>
+          `<button class="fx-chip weather-btn ${w.id === this.selectedWeather ? 'active' : ''}" data-weather="${w.id}">${w.label}</button>`
+      )
+      .join('');
+
+    const circuitBtns = CIRCUITS.map(
+      (c) =>
+        `<button class="fx-chip circuit-btn ${c.id === this.selectedCircuit ? 'active' : ''}" data-circuit="${c.id}" title="${c.region}">${c.name.split(' ')[0]} · ${c.turns}T</button>`
+    ).join('');
+
+    const rpmSegs = Array.from({ length: 18 }, (_, i) => `<div class="rpm-seg" data-seg="${i}"></div>`).join('');
+
+    this.root.innerHTML = `
+      <!-- Loading Overlay -->
+      <div class="loading-overlay" id="loading-overlay">
+        <div class="loading-brand">APEX GT</div>
+        <div class="loading-bar-wrap"><div class="loading-bar"></div></div>
+        <div class="loading-text">Generating PBR Circuit &amp; Shaders</div>
+      </div>
+
+      <!-- Garage / Start Menu -->
+      <div class="menu-screen" id="menu-screen">
+        <div class="menu-top">
+          <div class="brand-lockup">
+            <div class="brand-eyebrow">WebGL2 Motorsport Simulator</div>
+            <div class="brand-title">APEX <span>GT</span></div>
+            <div class="brand-subtitle">Full-Grid GT3 Racing &bull; Real-Time Reflections &bull; Dynamic Lighting</div>
+          </div>
+          <div class="circuit-badge">
+            <div class="cb-label">Circuit</div>
+            <div class="cb-name" id="badge-circuit-name">${CIRCUITS[0].name.toUpperCase()}</div>
+            <div class="cb-meta" id="badge-circuit-meta">${CIRCUITS[0].region} &bull; ${CIRCUITS[0].turns} Turns &bull; ${CIRCUITS[0].style}</div>
+          </div>
+        </div>
+
+        <div class="menu-bottom">
+          <div class="garage-panel">
+            <div class="control-row">
+              <div class="control-label"><span>Livery Paint</span><strong id="paint-name">${PAINT_PRESETS[0].name}</strong></div>
+              <div class="swatch-row">${swatches}</div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label"><span>Lighting Condition</span></div>
+              <div class="segmented" id="time-seg">${timeBtns}</div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label"><span>Weather Transition</span></div>
+              <div class="fx-chip-row" id="weather-seg">${weatherBtns}</div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label"><span>Select Circuit</span><strong id="circuit-style">${CIRCUITS[0].style}</strong></div>
+              <div class="fx-chip-row" id="circuit-seg">${circuitBtns}</div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label"><span>Race Distance</span></div>
+              <div class="segmented" id="lap-seg">
+                <button class="seg-btn" data-laps="1">1 Lap</button>
+                <button class="seg-btn active" data-laps="3">3 Laps</button>
+                <button class="seg-btn" data-laps="5">5 Laps</button>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label"><span>Graphics Pipeline</span><strong style="color:#38bdf8;">ULTRA</strong></div>
+              <div class="fx-chip-row" id="fx-chips">
+                <button class="fx-chip active" data-fx="reflections">Planar Refl</button>
+                <button class="fx-chip active" data-fx="bloom">Neon Bloom</button>
+                <button class="fx-chip active" data-fx="godRays">God Rays</button>
+                <button class="fx-chip active" data-fx="motionBlur">Motion Blur</button>
+              </div>
+            </div>
+
+            <button class="race-cta" id="btn-start-race">Start Race</button>
+          </div>
+
+          <div class="controls-legend">
+            <div class="key-item"><span class="kbd">W/A/S/D</span> Drive</div>
+            <div class="key-item"><span class="kbd">Shift</span> DRS Boost</div>
+            <div class="key-item"><span class="kbd">Space</span> Handbrake</div>
+            <div class="key-item"><span class="kbd">C</span> Camera</div>
+            <div class="key-item"><span class="kbd">B</span> Look Behind</div>
+            <div class="key-item"><span class="kbd">L</span> Racing Line</div>
+            <div class="key-item"><span class="kbd">R</span> Reset Car</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- In-Race HUD -->
+      <div class="race-hud" id="race-hud">
+        <div class="hud-top-left">
+          <div class="race-pos-card">
+            <div class="pos-block">
+              <span class="pos-prefix">P</span>
+              <span class="pos-value" id="hud-pos">4</span>
+              <span class="pos-total">/ 6</span>
+            </div>
+            <div class="divider-v"></div>
+            <div class="lap-block">
+              <span class="micro-label">Lap</span>
+              <div class="lap-value"><span id="hud-lap" style="color:#fff;font-size:1.35rem;">1</span> <span>/ <b id="hud-laps-total">3</b></span></div>
+            </div>
+          </div>
+
+          <div class="timers-card">
+            <div class="timer-item">
+              <span class="micro-label">Current</span>
+              <span class="timer-val" id="hud-time">00:00.000</span>
+            </div>
+            <div class="timer-item">
+              <span class="micro-label">Best Lap</span>
+              <span class="timer-val best" id="hud-best">--:--.---</span>
+            </div>
+          </div>
+
+          <!-- AAA Integrity (Health) & Energy Meters -->
+          <div class="vital-bars">
+            <div class="vital-row">
+              <span class="vital-lbl">HP</span>
+              <div class="vital-track"><div class="vital-fill-hp" id="hud-health"></div></div>
+            </div>
+            <div class="vital-row">
+              <span class="vital-lbl">ENG</span>
+              <div class="vital-track"><div class="vital-fill-en" id="hud-energy"></div></div>
+            </div>
+          </div>
+
+          <!-- Mission Objective Panel -->
+          <div class="objective-card">
+            <div class="micro-label">Mission Objective</div>
+            <div class="obj-title" id="hud-obj-title">FINISH TOP 3 • LAP 1/3</div>
+            <div class="obj-sub" id="hud-obj-sub">Use Shift DRS or 1–3 Abilities</div>
+          </div>
+        </div>
+
+        <div class="hud-top-right">
+          <div style="display:flex;gap:6px;align-items:center;">
+            <div class="fps-badge" id="hud-clock" style="color:#fde68a;">17:45 • GOLDEN</div>
+            <div class="fps-badge" id="hud-fps">60 FPS</div>
+          </div>
+          <div class="minimap-wrap circular">
+            <svg id="minimap-svg" viewBox="-10 -10 120 120">
+              <path id="minimap-path" fill="none" stroke="rgba(56,189,248,0.42)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+              <g id="minimap-dots"></g>
+            </svg>
+          </div>
+          <div class="quick-actions">
+            <button class="icon-btn active" id="btn-line" title="Toggle Racing Line (L)">Line</button>
+            <button class="icon-btn" id="btn-cam" title="Switch Camera (C)">Chase</button>
+            <button class="icon-btn" id="btn-rear" title="Hold or click to Look Behind (B / Tab)">Rear</button>
+            <button class="icon-btn" id="btn-mute" title="Toggle Audio (M)">SFX</button>
+            <button class="icon-btn" id="btn-fs" title="Toggle Fullscreen">&#9974;</button>
+            <button class="icon-btn" id="btn-pause" title="Pause &amp; Settings (Esc)">Pause</button>
+          </div>
+        </div>
+
+        <div class="start-lights-wrap" id="start-lights-wrap">
+          <div class="gantry-box">
+            <div class="light-pod" data-pod="0"></div>
+            <div class="light-pod" data-pod="1"></div>
+            <div class="light-pod" data-pod="2"></div>
+            <div class="light-pod" data-pod="3"></div>
+            <div class="light-pod" data-pod="4"></div>
+          </div>
+        </div>
+
+        <div class="banner-toast" id="banner-toast">GO!</div>
+        <div class="wrong-way" id="wrong-way">&#9888; WRONG WAY</div>
+        <div class="slipstream-tag" id="slipstream-tag">SLIPSTREAM</div>
+
+        <div class="hud-bottom-left">
+          <span>CAM: <strong id="hud-cam-label">CHASE</strong></span>
+          <span>&bull;</span>
+          <span><span class="kbd">C</span> Cycle</span>
+          <span><span class="kbd">R</span> Reset</span>
+        </div>
+
+        <!-- Bottom-Center AAA Ability Selection Dock -->
+        <div class="ability-dock" id="ability-dock">
+          <button class="ability-slot" data-ability="emp" id="ab-emp">
+            <span class="ability-key">1</span>
+            <span class="ability-name">EMP Pulse</span>
+            <div class="ability-cd" id="cd-emp"></div>
+          </button>
+          <button class="ability-slot" data-ability="surge" id="ab-surge">
+            <span class="ability-key">2</span>
+            <span class="ability-name">Hyper Surge</span>
+            <div class="ability-cd" id="cd-surge"></div>
+          </button>
+          <button class="ability-slot" data-ability="flare" id="ab-flare">
+            <span class="ability-key">3</span>
+            <span class="ability-name">Sonic Flare</span>
+            <div class="ability-cd" id="cd-flare"></div>
+          </button>
+        </div>
+
+        <div class="speed-cluster">
+          <div class="rpm-bar-wrap" id="rpm-bar">${rpmSegs}</div>
+          <div class="speed-main">
+            <div class="speed-num-wrap">
+              <div class="speed-num" id="hud-speed">0</div>
+              <div class="speed-unit">KM / H</div>
+            </div>
+            <div class="gear-badge">
+              <span class="gb-lbl">GEAR</span>
+              <span class="gb-val" id="hud-gear">1</span>
+            </div>
+          </div>
+          <div class="boost-row">
+            <span class="boost-lbl">DRS</span>
+            <div class="boost-track"><div class="boost-fill" id="hud-boost"></div></div>
+          </div>
+          <div class="pedal-row">
+            <div class="pedal-bar"><div class="pedal-fill-thr" id="hud-thr"></div></div>
+            <div class="pedal-bar"><div class="pedal-fill-brk" id="hud-brk"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pause & Settings Modal -->
+      <div class="modal-overlay" id="pause-modal">
+        <div class="modal-card">
+          <div class="modal-title">Paused &amp; Settings</div>
+          <div class="modal-subtitle">Tune graphics, audio &amp; camera shake in real time.</div>
+
+          <div class="settings-grid">
+            <div class="micro-label">Graphics Pipeline</div>
+            <div class="settings-chips">
+              <button class="fx-chip active" data-p-fx="reflections">Reflections</button>
+              <button class="fx-chip active" data-p-fx="bloom">Neon Bloom</button>
+              <button class="fx-chip active" data-p-fx="godRays">God Rays</button>
+              <button class="fx-chip active" data-p-fx="motionBlur">Motion Blur</button>
+              <button class="fx-chip active" data-p-fx="energyFX">Energy FX</button>
+              <button class="fx-chip active" data-p-fx="cityLife">Living City</button>
+            </div>
+            <div class="setting-row">
+              <span>Camera Shake (<b id="opt-shake-val">100%</b>)</span>
+              <input type="range" id="opt-shake" min="0" max="150" value="100" />
+            </div>
+            <div class="setting-row">
+              <span>Time of Day (<b id="opt-clock-val">17:45</b>)</span>
+              <input type="range" id="opt-clock" min="0" max="24" step="0.1" value="17.75" />
+            </div>
+            <div class="setting-row">
+              <span>Auto Day-Night Cycle</span>
+              <button class="fx-chip active" id="opt-auto-cycle" style="width:90px;">ON</button>
+            </div>
+            <div class="setting-row">
+              <span>Traffic Density</span>
+              <div class="fx-chip-row" style="width:190px;" id="opt-traffic">
+                <button class="fx-chip" data-td="off">Off</button>
+                <button class="fx-chip" data-td="low">Low</button>
+                <button class="fx-chip" data-td="medium">Med</button>
+                <button class="fx-chip active" data-td="high">High</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-grid">
+            <div class="micro-label">Audio Settings</div>
+            <div class="setting-row">
+              <span>Master Volume</span>
+              <input type="range" id="opt-volume" min="0" max="100" value="65" />
+            </div>
+          </div>
+
+          <div class="modal-actions">
+            <button class="btn-primary" id="btn-resume">Resume</button>
+            <button class="btn-secondary" id="btn-restart-pause">Restart</button>
+          </div>
+          <button class="btn-secondary" id="btn-garage-pause">Back to Garage</button>
+        </div>
+      </div>
+
+      <!-- Race Results Modal -->
+      <div class="modal-overlay" id="results-modal">
+        <div class="modal-card">
+          <div class="modal-title" id="res-title">Race Complete</div>
+          <div class="modal-subtitle" id="res-subtitle">Autodromo Verde Grand Prix</div>
+          <div class="stats-strip">
+            <div class="stat-box"><div class="micro-label">Finish</div><div class="sv" id="res-pos">P1</div></div>
+            <div class="stat-box"><div class="micro-label">Best Lap</div><div class="sv" id="res-best">--:--</div></div>
+            <div class="stat-box"><div class="micro-label">Top Speed</div><div class="sv" id="res-top">0 km/h</div></div>
+          </div>
+          <div class="results-table" id="results-table"></div>
+          <div class="modal-actions">
+            <button class="btn-primary" id="btn-race-again">Race Again</button>
+            <button class="btn-secondary" id="btn-garage-res">Garage</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  _cacheRefs() {
+    const q = (id) => this.root.querySelector(`#${id}`);
+    this.elLoading = q('loading-overlay');
+    this.elMenu = q('menu-screen');
+    this.elRaceHud = q('race-hud');
+    this.elPaintName = q('paint-name');
+    this.elPos = q('hud-pos');
+    this.elLap = q('hud-lap');
+    this.elLapsTotal = q('hud-laps-total');
+    this.elTime = q('hud-time');
+    this.elBest = q('hud-best');
+    this.elSpeed = q('hud-speed');
+    this.elGear = q('hud-gear');
+    this.elBoost = q('hud-boost');
+    this.elThr = q('hud-thr');
+    this.elBrk = q('hud-brk');
+    this.elHealth = q('hud-health');
+    this.elEnergy = q('hud-energy');
+    this.elObjTitle = q('hud-obj-title');
+    this.elObjSub = q('hud-obj-sub');
+    this.elFps = q('hud-fps');
+    this.elClock = q('hud-clock');
+    this.elOptClock = q('opt-clock');
+    this.elOptClockVal = q('opt-clock-val');
+    this.elCdEmp = q('cd-emp');
+    this.elCdSurge = q('cd-surge');
+    this.elCdFlare = q('cd-flare');
+    this.elCamLabel = q('hud-cam-label');
+    this.elBtnCam = q('btn-cam');
+    this.elBtnLine = q('btn-line');
+    this.elBtnMute = q('btn-mute');
+    this.elWrongWay = q('wrong-way');
+    this.elSlipstream = q('slipstream-tag');
+    this.elLightsWrap = q('start-lights-wrap');
+    this.elToast = q('banner-toast');
+    this.elPauseModal = q('pause-modal');
+    this.elResultsModal = q('results-modal');
+    this.elResultsTable = q('results-table');
+    this.elResTitle = q('res-title');
+    this.elResSubtitle = q('res-subtitle');
+    this.elResPos = q('res-pos');
+    this.elResBest = q('res-best');
+    this.elResTop = q('res-top');
+    this.elSpeedLines = document.getElementById('speed-lines');
+
+    this.rpmSegs = Array.from(this.root.querySelectorAll('.rpm-seg'));
+    this.lightPods = Array.from(this.root.querySelectorAll('.light-pod'));
+    this.minimapPath = q('minimap-path');
+    this.minimapDots = q('minimap-dots');
+    this.dotEls = [];
+    this.mapTransform = null;
+  }
+
+  _bindEvents() {
+    this.root.querySelectorAll('.paint-swatch').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.paint;
+        const preset = PAINT_PRESETS.find((p) => p.id === id);
+        if (!preset) return;
+        this.selectedPaint = id;
+        this.elPaintName.textContent = preset.name;
+        this.root.querySelectorAll('.paint-swatch').forEach((b) => b.classList.toggle('active', b === btn));
+        this.cb.onPaintChange?.(preset);
+      });
+    });
+
+    this.root.querySelectorAll('#time-seg .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.selectedTime = btn.dataset.time;
+        this.root.querySelectorAll('#time-seg .seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        this.cb.onTimeChange?.(this.selectedTime);
+      });
+    });
+
+    this.root.querySelectorAll('#weather-seg .weather-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.selectedWeather = btn.dataset.weather;
+        this.root.querySelectorAll('#weather-seg .weather-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        this.cb.onWeatherChange?.(this.selectedWeather);
+      });
+    });
+
+    this.root.querySelectorAll('#lap-seg .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.selectedLaps = parseInt(btn.dataset.laps, 10);
+        this.root.querySelectorAll('#lap-seg .seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        this.cb.onLapsChange?.(this.selectedLaps);
+      });
+    });
+
+    this.root.querySelectorAll('.fx-chip:not(.weather-btn)').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const on = !chip.classList.contains('active');
+        chip.classList.toggle('active', on);
+        this.cb.onToggleFX?.(chip.dataset.fx, on);
+      });
+    });
+
+    this.root.querySelector('#btn-start-race').addEventListener('click', () => this.cb.onStartRace?.());
+
+    this.root.querySelectorAll('#circuit-seg .circuit-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.circuit;
+        const c = CIRCUITS.find((x) => x.id === id);
+        if (!c) return;
+        this.selectedCircuit = id;
+        this.root.querySelectorAll('#circuit-seg .circuit-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        const bn = this.root.querySelector('#badge-circuit-name');
+        const bm = this.root.querySelector('#badge-circuit-meta');
+        const bs = this.root.querySelector('#circuit-style');
+        if (bn) bn.textContent = c.name.toUpperCase();
+        if (bm) bm.innerHTML = `${c.region} &bull; ${c.turns} Turns &bull; ${c.style}`;
+        if (bs) bs.textContent = c.style;
+        this.cb.onCircuitChange?.(c);
+      });
+    });
+    const btnRear = this.root.querySelector('#btn-rear');
+    if (btnRear) {
+      let toggleRear = false;
+      btnRear.addEventListener('click', () => {
+        toggleRear = !toggleRear;
+        btnRear.classList.toggle('active', toggleRear);
+        this.cb.onLookBehind?.(toggleRear);
+      });
+    }
+    this.elBtnCam.addEventListener('click', () => this.cb.onCycleCamera?.());
+    this.elBtnLine.addEventListener('click', () => {
+      this.racingLineOn = !this.racingLineOn;
+      this.elBtnLine.classList.toggle('active', this.racingLineOn);
+      this.cb.onToggleLine?.(this.racingLineOn);
+    });
+    this.elBtnMute.addEventListener('click', () => {
+      this.muted = !this.muted;
+      this.elBtnMute.textContent = this.muted ? 'MUTE' : 'SFX';
+      this.elBtnMute.classList.toggle('active', !this.muted);
+      this.cb.onToggleMute?.(this.muted);
+    });
+    this.root.querySelector('#btn-fs').addEventListener('click', () => this.cb.onToggleFullscreen?.());
+    this.root.querySelector('#btn-pause').addEventListener('click', () => this.cb.onTogglePause?.());
+    this.root.querySelector('#btn-resume').addEventListener('click', () => this.cb.onTogglePause?.());
+    this.root.querySelector('#btn-restart-pause').addEventListener('click', () => this.cb.onStartRace?.());
+    this.root.querySelector('#btn-garage-pause').addEventListener('click', () => this.cb.onReturnGarage?.());
+    this.root.querySelector('#btn-race-again').addEventListener('click', () => this.cb.onStartRace?.());
+    this.root.querySelector('#btn-garage-res').addEventListener('click', () => this.cb.onReturnGarage?.());
+
+    // Ability dock click triggers
+    this.root.querySelectorAll('.ability-slot').forEach((btn) => {
+      btn.addEventListener('click', () => this.cb.onTriggerAbility?.(btn.dataset.ability));
+    });
+
+    // Pause menu Graphics & Audio settings
+    this.root.querySelectorAll('[data-p-fx]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const on = !chip.classList.contains('active');
+        chip.classList.toggle('active', on);
+        this.cb.onToggleFX?.(chip.dataset.pFx, on);
+      });
+    });
+
+    const optShake = this.root.querySelector('#opt-shake');
+    const optShakeVal = this.root.querySelector('#opt-shake-val');
+    if (optShake) {
+      optShake.addEventListener('input', () => {
+        if (optShakeVal) optShakeVal.textContent = `${optShake.value}%`;
+        this.cb.onShakeChange?.(parseFloat(optShake.value) / 100);
+      });
+    }
+    const optVol = this.root.querySelector('#opt-volume');
+    if (optVol) {
+      optVol.addEventListener('input', () => {
+        this.cb.onVolumeChange?.(parseFloat(optVol.value) / 100);
+      });
+    }
+    this.root.querySelectorAll('#opt-traffic [data-td]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.root.querySelectorAll('#opt-traffic [data-td]').forEach((b) => b.classList.toggle('active', b === btn));
+        this.cb.onTrafficDensity?.(btn.dataset.td);
+      });
+    });
+
+    if (this.elOptClock) {
+      this.elOptClock.addEventListener('input', () => {
+        const h = parseFloat(this.elOptClock.value);
+        const hh = Math.floor(h) % 24;
+        const mm = Math.floor((h % 1) * 60);
+        if (this.elOptClockVal) {
+          this.elOptClockVal.textContent = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+        }
+        this.cb.onClockScrub?.(h);
+      });
+    }
+    const autoBtn = this.root.querySelector('#opt-auto-cycle');
+    if (autoBtn) {
+      autoBtn.addEventListener('click', () => {
+        const on = !autoBtn.classList.contains('active');
+        autoBtn.classList.toggle('active', on);
+        autoBtn.textContent = on ? 'ON' : 'OFF';
+        this.cb.onAutoCycleToggle?.(on);
+      });
+    }
+  }
+
+  hideLoading() {
+    this.elLoading.classList.add('hidden');
+  }
+
+  setupMinimap(points, bounds, cars) {
+    const pad = 6;
+    const width = Math.max(1, bounds.maxX - bounds.minX);
+    const height = Math.max(1, bounds.maxZ - bounds.minZ);
+    const scale = (100 - pad * 2) / Math.max(width, height);
+    const ox = (100 - width * scale) * 0.5;
+    const oz = (100 - height * scale) * 0.5;
+    this.mapTransform = (x, z) => ({
+      mx: (x - bounds.minX) * scale + ox,
+      my: (z - bounds.minZ) * scale + oz,
+    });
+
+    const d = points
+      .map((p, i) => {
+        const { mx, my } = this.mapTransform(p.x, p.z);
+        return `${i === 0 ? 'M' : 'L'}${mx.toFixed(1)},${my.toFixed(1)}`;
+      })
+      .join(' ') + ' Z';
+    this.minimapPath.setAttribute('d', d);
+
+    this.minimapDots.innerHTML = '';
+    this.dotEls = cars.map((car) => {
+      const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      circle.setAttribute('r', car.isPlayer ? '4.8' : '3.3');
+      circle.setAttribute('fill', car.isPlayer ? '#ff4a2e' : '#e2e8f0');
+      circle.setAttribute('stroke', car.isPlayer ? '#ffffff' : '#0f172a');
+      circle.setAttribute('stroke-width', car.isPlayer ? '1.6' : '0.8');
+      this.minimapDots.appendChild(circle);
+      return circle;
+    });
+  }
+
+  setMode(mode) {
+    this.elMenu.classList.toggle('hidden', mode !== 'menu');
+    this.elRaceHud.classList.toggle('visible', mode === 'countdown' || mode === 'racing' || mode === 'paused');
+    this.elPauseModal.classList.toggle('visible', mode === 'paused');
+    this.elResultsModal.classList.toggle('visible', mode === 'finished');
+    if (mode !== 'countdown') this.elLightsWrap.classList.remove('visible');
+    if (mode !== 'racing') {
+      this.elSpeedLines.style.opacity = '0';
+    }
+  }
+
+  setRearActive(on) {
+    const b = this.root.querySelector('#btn-rear');
+    if (b) b.classList.toggle('active', !!on);
+  }
+
+  setCameraLabel(label) {
+    this.elCamLabel.textContent = label;
+    this.elBtnCam.textContent = label;
+  }
+
+  syncLineToggle(on) {
+    this.racingLineOn = on;
+    this.elBtnLine.classList.toggle('active', on);
+  }
+
+  syncMuteToggle(muted) {
+    this.muted = muted;
+    this.elBtnMute.textContent = muted ? 'MUTE' : 'SFX';
+    this.elBtnMute.classList.toggle('active', !muted);
+  }
+
+  setStartLights(redCount, isGreen = false, visible = true) {
+    this.elLightsWrap.classList.toggle('visible', visible);
+    this.lightPods.forEach((pod, i) => {
+      pod.classList.remove('red', 'green');
+      if (isGreen) pod.classList.add('green');
+      else if (i < redCount) pod.classList.add('red');
+    });
+  }
+
+  showToast(text, duration = 1.6) {
+    this.elToast.textContent = text;
+    this.elToast.classList.add('visible');
+    this.toastTimer = duration;
+  }
+
+  updateTelemetry(dt, player, allCars, standings, totalLaps, position, extra = null) {
+    if (this.toastTimer > 0) {
+      this.toastTimer -= dt;
+      if (this.toastTimer <= 0) this.elToast.classList.remove('visible');
+    }
+
+    if (extra) {
+      if (this.elFps && extra.fps !== undefined) {
+        this.elFps.textContent = `${extra.fps} FPS • ${extra.frameMs}ms`;
+      }
+      if (this.elClock && extra.clockText) {
+        this.elClock.textContent = extra.clockText;
+      }
+      if (this.elHealth && extra.health !== undefined) {
+        this.elHealth.style.width = `${Math.round(extra.health)}%`;
+      }
+      if (this.elEnergy) {
+        this.elEnergy.style.width = `${Math.round(Math.max(0, Math.min(1, player.boostFuel)) * 100)}%`;
+      }
+      if (this.elObjTitle) {
+        const lapCur = Math.max(1, Math.min(totalLaps, player.lap || 1));
+        this.elObjTitle.textContent = position <= 3
+          ? `HOLD P${position} • LAP ${lapCur}/${totalLaps}`
+          : `REACH TOP 3 • LAP ${lapCur}/${totalLaps}`;
+        if (this.elObjSub) this.elObjSub.textContent = 'Use Shift DRS or 1–3 Abilities';
+      }
+      if (extra.cooldowns) {
+        const map = [
+          { el: this.elCdEmp, cd: extra.cooldowns.emp, max: extra.maxCooldowns.emp },
+          { el: this.elCdSurge, cd: extra.cooldowns.surge, max: extra.maxCooldowns.surge },
+          { el: this.elCdFlare, cd: extra.cooldowns.flare, max: extra.maxCooldowns.flare },
+        ];
+        map.forEach((m) => {
+          if (!m.el) return;
+          const pct = Math.max(0, Math.min(1, 1 - m.cd / m.max));
+          m.el.style.transform = `scaleX(${pct})`;
+          m.el.parentElement.classList.toggle('cooling', m.cd > 0.05);
+        });
+      }
+    }
+
+    this.elPos.textContent = String(position);
+    this.elLap.textContent = String(Math.max(1, Math.min(totalLaps, player.lap || 1)));
+    this.elLapsTotal.textContent = String(totalLaps);
+    this.elTime.textContent = formatTime(player.currentLapTime);
+    this.elBest.textContent = formatTime(player.bestLapTime);
+
+    this.elSpeed.textContent = String(Math.round(player.speedKmh));
+    this.elGear.textContent = player.gear === 0 ? 'R' : String(player.gear);
+    this.elBoost.style.transform = `scaleX(${Math.max(0, Math.min(1, player.boostFuel))})`;
+    this.elThr.style.width = `${Math.round(player.throttle * 100)}%`;
+    this.elBrk.style.width = `${Math.round(player.braking * 100)}%`;
+
+    const lit = Math.round(player.rpmNorm * this.rpmSegs.length);
+    this.rpmSegs.forEach((seg, i) => {
+      seg.className = 'rpm-seg';
+      if (i < lit) {
+        if (i < 10) seg.classList.add('on-low');
+        else if (i < 14) seg.classList.add('on-mid');
+        else seg.classList.add('on-high');
+      }
+    });
+
+    this.elWrongWay.classList.toggle('visible', player.wrongWay);
+    this.elSlipstream.classList.toggle('visible', player.slipstreaming);
+
+    // Subtle speed vignette when screaming past 230 km/h or using DRS boost
+    const warp = Math.max(0, (player.speedKmh - 210) / 130) + (player.boosting ? 0.35 : 0);
+    this.elSpeedLines.style.opacity = String(Math.min(0.9, warp));
+
+    // Update minimap car markers
+    if (this.mapTransform) {
+      allCars.forEach((car, i) => {
+        const dot = this.dotEls[i];
+        if (!dot) return;
+        const { mx, my } = this.mapTransform(car.x, car.z);
+        dot.setAttribute('cx', mx.toFixed(1));
+        dot.setAttribute('cy', my.toFixed(1));
+        if (car.isPlayer) this.minimapDots.appendChild(dot); // always on top
+      });
+    }
+    void standings;
+  }
+
+  showResults(standings, player, raceTime) {
+    const pos = standings.indexOf(player) + 1;
+    const titles = ['Victory!', 'Runner-Up!', 'Podium Finish!'];
+    this.elResTitle.textContent = pos <= 3 ? titles[pos - 1] : `Finished P${pos}`;
+    this.elResSubtitle.textContent = `Total Time: ${formatTime(raceTime)} • Autodromo Verde GP`;
+    this.elResPos.textContent = `P${pos}`;
+    this.elResBest.textContent = formatTime(player.bestLapTime);
+    this.elResTop.textContent = `${Math.round(player.topSpeedKmh)} km/h`;
+
+    this.elResultsTable.innerHTML = standings
+      .map((car, i) => {
+        const col = '#' + car.colorHex.toString(16).padStart(6, '0');
+        const timeStr = car.finished
+          ? formatTime(car.finishTime)
+          : `+${((player.totalProgress - car.totalProgress) * 32).toFixed(1)}s`;
+        return `
+          <div class="result-row ${car.isPlayer ? 'player' : ''}">
+            <div class="result-pos">P${i + 1}</div>
+            <div class="result-dot" style="background:${col}"></div>
+            <div>${car.name}${car.isPlayer ? ' (You)' : ''}</div>
+            <div class="result-time">${i === 0 && car.finished ? formatTime(car.finishTime) : timeStr}</div>
+          </div>
+        `;
+      })
+      .join('');
+    this.setMode('finished');
+  }
+}
