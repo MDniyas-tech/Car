@@ -354,34 +354,104 @@ export class EngineAudio {
     src.stop(t + 0.12);
   }
 
-  playImpact(strength = 0.6) {
+  /**
+   * Material- and severity-specific synthesized collision audio:
+   * - 'vehicle': bumper polymer thud -> metallic panel crunch -> heavy slam + glass shatter shimmer
+   * - 'wall': concrete/guardrail low boom + metallic scrape hiss
+   * - 'street_object': hollow resonant metal pole clang
+   * - 'building': heavy structural thud + crumbling masonry debris scatter
+   * - 'environment': muffled earth/rock thump + gravel rattle
+   */
+  playImpact(strength = 0.6, type = 'vehicle') {
     if (!this.initialized || this.muted || !this.noiseBuffer) return;
-    this.duckTimer = 0.65;
+    this.duckTimer = Math.max(this.duckTimer, 0.45 + strength * 0.4);
     const s = Math.max(0.15, Math.min(1, strength));
     const t = this.ctx.currentTime;
 
+    // 1. Primary body thud / chassis impact oscillator
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(140 * (0.8 + s * 0.4), t);
-    osc.frequency.exponentialRampToValueAtTime(34, t + 0.22);
-    g.gain.setValueAtTime(0.45 * s, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+    osc.type = type === 'street_object' ? 'triangle' : 'sine';
+    const baseFreq =
+      type === 'building' ? 92 :
+      type === 'wall' ? 115 :
+      type === 'street_object' ? 210 :
+      type === 'environment' ? 102 : 145;
+    osc.frequency.setValueAtTime(baseFreq * (0.85 + s * 0.35), t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(28, baseFreq * 0.25), t + (type === 'building' ? 0.34 : 0.22));
+    g.gain.setValueAtTime((type === 'street_object' ? 0.32 : 0.46) * s, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + (type === 'building' ? 0.38 : 0.25));
     osc.connect(g).connect(this.master);
     osc.start(t);
-    osc.stop(t + 0.25);
+    osc.stop(t + 0.42);
 
+    // 2. Material-specific metallic / concrete / gravel noise crunch
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     const filter = this.ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 1400;
+    filter.type = type === 'wall' || type === 'environment' ? 'lowpass' : 'bandpass';
+    filter.frequency.value =
+      type === 'street_object' ? 1850 :
+      type === 'vehicle' ? 1150 :
+      type === 'wall' ? 900 :
+      type === 'building' ? 680 : 540;
+    filter.Q.value = type === 'street_object' ? 2.4 : 0.9;
     const ng = this.ctx.createGain();
-    ng.gain.setValueAtTime(0.28 * s, t);
-    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    const dur = type === 'wall' ? 0.28 : 0.20;
+    ng.gain.setValueAtTime(0.30 * s, t);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + dur);
     src.connect(filter).connect(ng).connect(this.master);
     src.start(t);
-    src.stop(t + 0.18);
+    src.stop(t + dur + 0.04);
+
+    // 3. Hollow metallic ringing clang for streetlights, gantry pillars & bollards
+    if (type === 'street_object') {
+      [482, 748].forEach((freq, i) => {
+        const ring = this.ctx.createOscillator();
+        const rg = this.ctx.createGain();
+        ring.type = 'sine';
+        ring.frequency.setValueAtTime(freq, t);
+        ring.frequency.exponentialRampToValueAtTime(freq * 0.94, t + 0.34);
+        rg.gain.setValueAtTime((i === 0 ? 0.14 : 0.09) * s, t);
+        rg.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+        ring.connect(rg).connect(this.master);
+        ring.start(t);
+        ring.stop(t + 0.38);
+      });
+    }
+
+    // 4. Subtle glass-like high-frequency fracture sparkle on heavy vehicle/building impacts
+    if ((type === 'vehicle' || type === 'building') && s > 0.48) {
+      const gSrc = this.ctx.createBufferSource();
+      gSrc.buffer = this.noiseBuffer;
+      const hp = this.ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 3600;
+      const gg = this.ctx.createGain();
+      gg.gain.setValueAtTime(0.14 * s, t + 0.02);
+      gg.gain.exponentialRampToValueAtTime(0.001, t + 0.19);
+      gSrc.connect(hp).connect(gg).connect(this.master);
+      gSrc.start(t + 0.02);
+      gSrc.stop(t + 0.22);
+    }
+
+    // 5. Delayed debris scatter ticks on medium+ hits
+    if (s > 0.32) {
+      for (let k = 0; k < 3; k++) {
+        const dt = 0.08 + k * 0.06 + Math.random() * 0.04;
+        const dSrc = this.ctx.createBufferSource();
+        dSrc.buffer = this.noiseBuffer;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = 2100 + Math.random() * 1400;
+        const dg = this.ctx.createGain();
+        dg.gain.setValueAtTime(0.08 * s * (1 - k * 0.25), t + dt);
+        dg.gain.exponentialRampToValueAtTime(0.001, t + dt + 0.06);
+        dSrc.connect(bp).connect(dg).connect(this.master);
+        dSrc.start(t + dt);
+        dSrc.stop(t + dt + 0.07);
+      }
+    }
   }
 
   playCountdownBeep(go = false) {

@@ -20,6 +20,7 @@ export class Vehicle {
     this.forwardSpeed = 0; // m/s
     this.lateralSpeed = 0; // m/s
     this.speedKmh = 0;
+    this.damageZones = { front: 0, rear: 0, left: 0, right: 0 };
 
     this.gear = 1;
     this.rpmNorm = 0.14;
@@ -72,9 +73,19 @@ export class Vehicle {
     this.skidCooldown = 0;
     this.smokeCooldown = 0;
     this.damage = 0;
+    this.damageZones = { front: 0, rear: 0, left: 0, right: 0 };
     this.hitFlickerTimer = 0;
     this.engineSmokeCooldown = 0;
     this.onWallImpact = null;
+  }
+
+  applyZoneDamage(zone = 'front', amount = 0.1) {
+    const a = clamp(amount, 0, 1);
+    if (this.damageZones[zone] !== undefined) {
+      this.damageZones[zone] = Math.min(1.0, this.damageZones[zone] + a);
+    }
+    this.damage = Math.min(1.0, this.damage + a * 0.65);
+    this.hitFlickerTimer = Math.max(this.hitFlickerTimer, 0.22 + a * 0.65);
   }
 
   reset(pose) {
@@ -88,6 +99,7 @@ export class Vehicle {
     this.forwardSpeed = 0;
     this.lateralSpeed = 0;
     this.speedKmh = 0;
+    this.damageZones = { front: 0, rear: 0, left: 0, right: 0 };
     this.gear = 1;
     this.rpmNorm = 0.14;
     this.shiftCutTimer = 0;
@@ -313,16 +325,20 @@ export class Vehicle {
         const impactStrength = clamp(vn / 18, 0.15, 1.0);
         this.applyImpactJolt(impactStrength, -afterSample.right.x * sign, -afterSample.right.z * sign);
         if (vn > 2.2) {
-          this.damage = Math.min(1.0, this.damage + impactStrength * 0.18);
-          this.hitFlickerTimer = Math.max(this.hitFlickerTimer, 0.28 + impactStrength * 0.32);
+          const hitNx = -afterSample.right.x * sign;
+          const hitNz = -afterSample.right.z * sign;
+          const hitZone = sign > 0 ? 'left' : 'right';
+          this.applyZoneDamage(hitZone, impactStrength * 0.2);
+          const wallType = track?.isMud ? 'environment' : 'wall';
           if (vfx) {
             const wx = this.x + afterSample.right.x * sign * 0.9;
             const wz = this.z + afterSample.right.z * sign * 0.9;
-            vfx.emitImpactBurst(wx, afterSample.groundY, wz, -afterSample.right.x * sign, -afterSample.right.z * sign, impactStrength, this.colorHex);
+            const pal = wallType === 'environment' ? [0x785a3c, 0x9a6b43, 0xb58a5e] : [0x64748b, 0x94a3b8, 0xcbd5e1];
+            vfx.emitImpactBurst(wx, afterSample.groundY, wz, hitNx, hitNz, impactStrength, this.colorHex, pal, wallType);
           }
           if (this.isPlayer) {
-            if (audio) audio.playImpact(impactStrength);
-            if (this.onWallImpact) this.onWallImpact(impactStrength, -afterSample.right.x * sign, -afterSample.right.z * sign);
+            if (audio) audio.playImpact(impactStrength, wallType);
+            if (this.onWallImpact) this.onWallImpact(impactStrength, hitNx, hitNz, wallType, hitZone);
           }
         }
       }

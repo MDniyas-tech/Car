@@ -232,12 +232,14 @@ export class RaceVFX {
    * - Tumbling carbon, paint & glass debris shards bouncing off the road
    * - Billowing impact smoke puff
    */
-  emitImpactBurst(x, y, z, normalX = 0, normalZ = 1, strength = 0.6, paintHex = 0xc9181c) {
+  emitImpactBurst(x, y, z, normalX = 0, normalZ = 1, strength = 0.6, paintHex = 0xc9181c, customPalette = null, impactType = 'vehicle') {
     const s = Math.max(0.15, Math.min(1.0, strength));
+    const isMetallic = impactType === 'vehicle' || impactType === 'street_object' || impactType === 'wall';
 
-    // 1. Classic bright sparks + velocity-stretched incandescent streaks
-    this.emitSparks(x, y, z, Math.floor(10 + s * 22), normalX, normalZ);
-    const streakCount = Math.floor(10 + s * 20);
+    // 1. Bright sparks + velocity-stretched incandescent streaks (heaviest on metallic contacts)
+    const sparkMult = impactType === 'environment' ? 0.35 : 1.0;
+    this.emitSparks(x, y, z, Math.floor((8 + s * 22) * sparkMult), normalX, normalZ);
+    const streakCount = Math.floor((8 + s * 20) * sparkMult);
     for (let i = 0; i < streakCount; i++) {
       const idx = this.streakCursor;
       this.streakCursor = (this.streakCursor + 1) % this.maxStreaks;
@@ -253,9 +255,9 @@ export class RaceVFX {
       st.vz = normalZ * (8 + Math.random() * 11 * s) + (Math.random() - 0.5) * 14;
     }
 
-    // 2. Tumbling carbon / paint / taillight debris shards
+    // 2. Material-specific tumbling debris shards
     const shardCount = Math.floor(5 + s * 11);
-    const palette = [0x141820, paintHex, 0xd8dee6, 0xef4444];
+    const palette = customPalette ? [paintHex, ...customPalette] : [0x141820, paintHex, 0xd8dee6, 0xef4444];
     const tmpCol = new THREE.Color();
     for (let i = 0; i < shardCount; i++) {
       const idx = this.debrisCursor;
@@ -280,30 +282,38 @@ export class RaceVFX {
     if (this.debrisMesh.instanceColor) this.debrisMesh.instanceColor.needsUpdate = true;
 
     // 3. Dynamic contact flash PointLight + radial glow flare
-    this.impactLight.position.set(x, y + 0.85, z);
-    this.impactFlashPeak = 18 + s * 42;
-    this.impactLight.intensity = this.impactFlashPeak;
-    this.impactFlashTimer = this.impactFlashMax;
+    if (isMetallic || s > 0.45) {
+      this.impactLight.color.setHex(impactType === 'street_object' ? 0xffe49c : 0xffb347);
+      this.impactLight.position.set(x, y + 0.85, z);
+      this.impactFlashPeak = 16 + s * 40;
+      this.impactLight.intensity = this.impactFlashPeak;
+      this.impactFlashTimer = this.impactFlashMax;
 
-    this.impactFlare.visible = true;
-    this.impactFlare.position.set(x, y + 0.65, z);
-    this.impactFlare.scale.setScalar(2.4 + s * 3.8);
-    this.impactFlare.material.opacity = 0.72 + s * 0.25;
+      this.impactFlare.visible = true;
+      this.impactFlare.position.set(x, y + 0.65, z);
+      this.impactFlare.scale.setScalar(2.2 + s * 3.6);
+      this.impactFlare.material.opacity = 0.65 + s * 0.25;
+    }
 
     // 4. Horizontal expanding kinetic pressure ring on heavy hits
-    if (s > 0.28) {
+    if (s > 0.30) {
       this.shockRing.visible = true;
       this.shockRing.position.set(x, y + 0.42, z);
       this.shockRing.scale.setScalar(0.5);
-      this.shockMaxRadius = 2.6 + s * 3.8;
+      this.shockMaxRadius = 2.4 + s * 3.8;
       this.shockTimer = this.shockLife;
-      this.shockRingMat.opacity = 0.55 + s * 0.35;
+      this.shockRingMat.color.setHex(impactType === 'environment' ? 0xd4a373 : 0xffae52);
+      this.shockRingMat.opacity = 0.48 + s * 0.32;
     }
 
-    // 5. Dense warm impact smoke + dust burst
-    this.emitSmoke(x, y + 0.38, z, 0xd8dce3, 1.1 + s * 0.95, 0.44 + s * 0.14, 1.25, normalX * 1.4, normalZ * 1.4);
+    // 5. Material-matched impact dust / smoke plumes
+    const dustCol =
+      impactType === 'environment' ? 0xb58a5e :
+      impactType === 'building' ? 0xb8b2a8 :
+      impactType === 'wall' ? 0xc2c8d0 : 0xd8dce3;
+    this.emitSmoke(x, y + 0.38, z, dustCol, 1.1 + s * 0.95, 0.44 + s * 0.14, 1.25, normalX * 1.4, normalZ * 1.4);
     if (s > 0.45) {
-      this.emitSmoke(x + normalX * 0.5, y + 0.28, z + normalZ * 0.5, 0x3b3f46, 0.9 + s * 0.8, 0.38, 1.4, -normalX * 1.2, -normalZ * 1.2);
+      this.emitSmoke(x + normalX * 0.5, y + 0.28, z + normalZ * 0.5, impactType === 'environment' ? 0x8b6340 : 0x3b3f46, 0.9 + s * 0.8, 0.38, 1.4, -normalX * 1.2, -normalZ * 1.2);
     }
   }
 

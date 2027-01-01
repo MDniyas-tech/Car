@@ -29,6 +29,10 @@ export class CameraRig {
     this.impactPulse = 0;
     this.impactTimer = 0;
     this.shakeScale = 1.0;
+    this.cinematicImpacts = true;
+    this.impulsePos = new THREE.Vector3();
+    this.impulseVel = new THREE.Vector3();
+    this.impulseRoll = 0;
     this.lookBehind = false;
     this.fovKick = 0;
     this.roll = 0;
@@ -73,6 +77,33 @@ export class CameraRig {
 
   setShakeScale(scale) {
     this.shakeScale = clamp(scale, 0, 1.5);
+  }
+
+  setCinematicImpacts(enabled) {
+    this.cinematicImpacts = !!enabled;
+    if (!this.cinematicImpacts) {
+      this.impulsePos.set(0, 0, 0);
+      this.impulseVel.set(0, 0, 0);
+      this.impulseRoll = 0;
+      this.impactPulse = 0;
+    }
+  }
+
+  /**
+   * Applies a smooth directional camera impulse opposite the collision hit normal.
+   * Automatically scales down in first-person cams (Bumper/Hood/Cockpit) to avoid clipping.
+   */
+  addDirectionalImpulse(nx, nz, strength = 0.6) {
+    if (!this.cinematicImpacts || this.shakeScale <= 0.01) return;
+    const s = clamp(strength, 0.1, 1.0) * this.shakeScale;
+    const isFirstPerson = this.modeIndex >= 1;
+    const scale = isFirstPerson ? 0.24 : 0.72;
+    this.impulseVel.x += -nx * s * scale * 9.5;
+    this.impulseVel.y += s * (isFirstPerson ? 0.14 : 0.36) * 6.5;
+    this.impulseVel.z += -nz * s * scale * 9.5;
+    // Slight directional horizon roll toward the side of impact
+    const rx = this.camera.right ? this.camera.right.x : 1;
+    this.impulseRoll += clamp((nx * rx * 0.045 + (Math.random() - 0.5) * 0.01) * s, -0.06, 0.06);
   }
 
   setLookBehind(active) {
@@ -296,12 +327,23 @@ export class CameraRig {
       (highSpeedFrac * 0.022 + (car.boosting ? 0.02 : 0)) *
       (Math.sin(this.shakePhase * 28.0) * 0.65 + Math.cos(this.shakePhase * 41.0) * 0.35);
 
-    const sx = (impactWave * 0.6 + curbWave * 0.3 + buffetWave * 0.5) * this.shakeScale;
-    const sy = (impactWave * 0.45 + curbWave + buffetWave * 0.7) * this.shakeScale;
+    // Smooth spring-damper recovery for directional collision impulse
+    const impK = 78.0;
+    const impC = 12.5;
+    this.impulseVel.x += (-this.impulsePos.x * impK - this.impulseVel.x * impC) * dt;
+    this.impulseVel.y += (-this.impulsePos.y * impK - this.impulseVel.y * impC) * dt;
+    this.impulseVel.z += (-this.impulsePos.z * impK - this.impulseVel.z * impC) * dt;
+    this.impulsePos.addScaledVector(this.impulseVel, dt);
+    this.impulseRoll = damp(this.impulseRoll, 0, 9.5, dt);
 
-    this._up.set(Math.sin(this.roll) * rx, Math.cos(this.roll), Math.sin(this.roll) * rz).normalize();
+    const sx = (impactWave * 0.55 + curbWave * 0.3 + buffetWave * 0.5) * this.shakeScale + this.impulsePos.x;
+    const sy = (impactWave * 0.42 + curbWave + buffetWave * 0.7) * this.shakeScale + this.impulsePos.y;
+    const sz = this.impulsePos.z;
+
+    const totalRoll = this.roll + this.impulseRoll;
+    this._up.set(Math.sin(totalRoll) * rx, Math.cos(totalRoll), Math.sin(totalRoll) * rz).normalize();
     this.camera.up.copy(this._up);
-    this.camera.position.set(this.pos.x + sx, this.pos.y + sy, this.pos.z);
+    this.camera.position.set(this.pos.x + sx, this.pos.y + sy, this.pos.z + sz);
     this.camera.lookAt(this.look);
     this.camera.fov = damp(this.camera.fov, targetFov, 7, dt);
     this.camera.updateProjectionMatrix();

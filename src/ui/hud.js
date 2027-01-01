@@ -257,6 +257,7 @@ export class RaceHUD {
               <button class="fx-chip active" data-p-fx="bloom">Neon Bloom</button>
               <button class="fx-chip active" data-p-fx="godRays">God Rays</button>
               <button class="fx-chip active" data-p-fx="motionBlur">Motion Blur</button>
+              <button class="fx-chip active" data-p-fx="cinematicHits">Cinematic Hits</button>
               <button class="fx-chip active" data-p-fx="energyFX">Energy FX</button>
               <button class="fx-chip active" data-p-fx="cityLife">Living City</button>
             </div>
