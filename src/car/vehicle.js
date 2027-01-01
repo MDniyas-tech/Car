@@ -240,13 +240,13 @@ export class Vehicle {
       }
     }
 
-    // Controllable Space-bar drifting when turning at speed!
-    const activeDrift = this.handbrake && Math.abs(this.steerInput) > 0.08 && vf > 11.5;
+    // Controllable Space-bar drifting when turning (responds instantly even on high-speed corners!)
+    const activeDrift = this.handbrake && (Math.abs(input.steer) > 0.05 || Math.abs(this.steerInput) > 0.08) && vf > 8.0;
     this.drifting = activeDrift;
 
     if (this.handbrake && Math.abs(vf) > 3) {
       // Preserve drift momentum smoothly on throttle; firmer handbrake drag off-throttle
-      const hbDrag = activeDrift ? (this.throttle > 0.25 ? 3.8 : 9.5) : 16.5;
+      const hbDrag = activeDrift ? (this.throttle > 0.25 ? 2.8 : 9.0) : 16.5;
       longAccel -= Math.sign(vf) * hbDrag;
     }
 
@@ -261,31 +261,39 @@ export class Vehicle {
     const speedCap = this.boosting ? 96.5 : this.maxSpeedMs; // ~320 km/h normal, ~347 km/h DRS
     vf = clamp(vf, -16.5, speedCap);
 
-    // Kinematic Bicycle-Model Turning Radius + crisp Space-bar drift kick!
+    // Kinematic Bicycle-Model Turning Radius + dedicated responsive Space-bar drift arc!
     const steerAngleRad = this.visualSteer;
     const tanSteer = Math.tan(steerAngleRad);
     const lowSpeedFade = clamp(Math.abs(vf) / 1.2, 0, 1);
-    const driftYawBoost = activeDrift ? 1.48 : 1.0;
-    let targetYawRate = (vf / this.wheelbase) * tanSteer * lowSpeedFade * driftYawBoost;
-    // Slight safe cornering grip limit (higher controlled yaw ceiling when actively drifting)
     const downforce = 1 + (vf * vf) * 0.00022;
-    const maxLatAccel = (activeDrift ? 21.5 : this.handbrake ? 14.0 : 18.5) * gripMult * downforce;
-    if (Math.abs(vf) > 6.0) {
-      const maxYaw = Math.min(activeDrift ? 2.15 : 1.85, maxLatAccel / Math.abs(vf));
-      targetYawRate = clamp(targetYawRate, -maxYaw, maxYaw);
+    let targetYawRate = (vf / this.wheelbase) * tanSteer * lowSpeedFade;
+
+    if (activeDrift) {
+      // Direct, tight drift turning authority so holding Space + A/D carves sharply around hairpins!
+      const steerDir = Math.abs(input.steer) > 0.05 ? clamp(input.steer, -1, 1) : this.steerInput;
+      const driftTurnRate = (1.18 + (1 - speedNorm) * 0.92) * clamp(vf / 16, 0.45, 1.0);
+      targetYawRate = clamp(steerDir * driftTurnRate * Math.max(0.88, gripMult), -2.25, 2.25);
+    } else {
+      const maxLatAccel = (this.handbrake ? 14.0 : 18.5) * gripMult * downforce;
+      if (Math.abs(vf) > 6.0) {
+        const maxYaw = Math.min(1.85, maxLatAccel / Math.abs(vf));
+        targetYawRate = clamp(targetYawRate, -maxYaw, maxYaw);
+      }
     }
-    this.yawRate = damp(this.yawRate, targetYawRate, activeDrift ? 6.2 : this.handbrake ? 7.5 : 14.0, dt);
+    this.yawRate = damp(this.yawRate, targetYawRate, activeDrift ? 9.5 : this.handbrake ? 7.5 : 14.0, dt);
     this.yaw = wrapAngle(this.yaw + this.yawRate * dt);
 
-    // High lateral grip normally; deliberate smooth rear slide while holding Space in turns!
-    const latGrip = (activeDrift ? 1.95 : this.handbrake ? 4.2 : 20.5) * gripMult * downforce;
-    vl = damp(vl, 0, latGrip, dt);
+    // High lateral grip normally; authentic rear-outward slip angle while drifting!
     if (activeDrift) {
-      // Gently feed tail-out lateral velocity opposite steering input for unmistakable slide feel
-      const driftSlideTarget = -Math.sign(this.steerInput) * clamp(vf * 0.34, 4.5, 16.0);
-      vl = damp(vl, driftSlideTarget, 2.8, dt);
-    } else if (!this.handbrake && this.surface === 'asphalt' && Math.abs(vl) < 0.35) {
-      vl = 0; // dead-zone lock eliminates micro sideways drift on straights
+      // Since +right = (-cos(yaw), sin(yaw)), turning LEFT (+yaw) swings velocity lag to +right (+vl)!
+      const driftSlideTarget = Math.sign(this.yawRate || this.steerInput) * clamp(vf * 0.30, 3.2, 12.5);
+      vl = damp(vl, driftSlideTarget, 4.2, dt);
+    } else {
+      const latGrip = (this.handbrake ? 5.2 : 20.5) * gripMult * downforce;
+      vl = damp(vl, 0, latGrip, dt);
+      if (!this.handbrake && this.surface === 'asphalt' && Math.abs(vl) < 0.35) {
+        vl = 0; // dead-zone lock eliminates micro sideways drift on straights
+      }
     }
 
     // Reconstruct world velocity from updated heading
