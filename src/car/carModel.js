@@ -845,7 +845,9 @@ export function createCarModel(options = {}) {
     }
   }
 
+  let isNightRef = false;
   function setNightMode(isNight) {
+    isNightRef = !!isNight;
     headlightMat.emissiveIntensity = isNight ? 3.8 : 1.05;
     neonAccentMat.emissiveIntensity = isNight ? 2.6 : 0.62;
     headlightSprites.forEach((s) => {
@@ -877,6 +879,24 @@ export function createCarModel(options = {}) {
 
     const targetWing = state.braking > 0.35 ? 0.40 : state.boosting ? -0.16 : 0.08;
     wingPivot.rotation.x += (targetWing - wingPivot.rotation.x) * Math.min(1, dt * 10);
+
+    // Subtle visual battle damage: clearcoat scuffing, bent rear wing & headlight hit flicker!
+    const dmg = state.damage || 0;
+    const targetCcRough = 0.095 + dmg * 0.28;
+    paintMat.clearcoatRoughness += (targetCcRough - paintMat.clearcoatRoughness) * Math.min(1, dt * 6);
+    const bentWingZ = dmg > 0.48 ? Math.sin(dmg * 12) * (dmg - 0.45) * 0.14 : 0;
+    wingPivot.rotation.z += (bentWingZ - wingPivot.rotation.z) * Math.min(1, dt * 8);
+
+    const flicker = (state.hitFlickerTimer || 0) > 0;
+    if (flicker) {
+      const fOn = Math.sin(performance.now() * 0.09) > 0.1;
+      headlightMat.emissiveIntensity = fOn ? 0.35 : 4.2;
+    } else if (dmg > 0.55) {
+      const sporadic = Math.sin(performance.now() * 0.037) > -0.82;
+      headlightMat.emissiveIntensity = sporadic ? (isNightRef ? 3.4 : 1.05) : 0.25;
+    } else {
+      headlightMat.emissiveIntensity = isNightRef ? 3.8 : 1.05;
+    }
 
     // Secondary motion: roof telemetry whip sways back with speed & leans with cornering roll
     const speedBend = Math.min(0.62, Math.abs(v) * 0.0075);

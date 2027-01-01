@@ -28,6 +28,8 @@ export class Vehicle {
 
     this.steerInput = 0;
     this.visualSteer = 0;
+    this.damage = 0;
+    this.hitFlickerTimer = 0;
     this.throttle = 0;
     this.braking = 0;
     this.handbrake = false;
@@ -69,6 +71,10 @@ export class Vehicle {
     this.colorHex = 0xff4a2e;
     this.skidCooldown = 0;
     this.smokeCooldown = 0;
+    this.damage = 0;
+    this.hitFlickerTimer = 0;
+    this.engineSmokeCooldown = 0;
+    this.onWallImpact = null;
   }
 
   reset(pose) {
@@ -88,6 +94,8 @@ export class Vehicle {
     this.flameTimer = 0;
     this.steerInput = 0;
     this.visualSteer = 0;
+    this.damage = 0;
+    this.hitFlickerTimer = 0;
     this.throttle = 0;
     this.braking = 0;
     this.boosting = false;
@@ -294,14 +302,16 @@ export class Vehicle {
         const impactStrength = clamp(vn / 18, 0.15, 1.0);
         this.applyImpactJolt(impactStrength, -afterSample.right.x * sign, -afterSample.right.z * sign);
         if (vn > 2.2) {
+          this.damage = Math.min(1.0, this.damage + impactStrength * 0.18);
+          this.hitFlickerTimer = Math.max(this.hitFlickerTimer, 0.28 + impactStrength * 0.32);
           if (vfx) {
             const wx = this.x + afterSample.right.x * sign * 0.9;
             const wz = this.z + afterSample.right.z * sign * 0.9;
-            vfx.emitSparks(wx, afterSample.groundY, wz, Math.floor(10 + impactStrength * 18), -afterSample.right.x * sign, -afterSample.right.z * sign);
-            vfx.emitSmoke(wx, afterSample.groundY + 0.35, wz, 0xb8bcc4, 0.95 + impactStrength * 0.8, 0.38, 1.05, this.vx * 0.25, this.vz * 0.25);
+            vfx.emitImpactBurst(wx, afterSample.groundY, wz, -afterSample.right.x * sign, -afterSample.right.z * sign, impactStrength, this.colorHex);
           }
-          if (this.isPlayer && audio) {
-            audio.playImpact(impactStrength);
+          if (this.isPlayer) {
+            if (audio) audio.playImpact(impactStrength);
+            if (this.onWallImpact) this.onWallImpact(impactStrength, -afterSample.right.x * sign, -afterSample.right.z * sign);
           }
         }
       }
@@ -512,6 +522,23 @@ export class Vehicle {
     this.totalProgress = Math.max(-0.1, this.lap - 1 + this.progressNorm);
 
     // Sync 3D model transform & slope alignment
+    if (this.hitFlickerTimer > 0) this.hitFlickerTimer = Math.max(0, this.hitFlickerTimer - dt);
+
+    // Persistent damaged radiator steam / charred engine smoke curling off the hood!
+    if (vfx && this.damage > 0.38) {
+      this.engineSmokeCooldown -= dt;
+      if (this.engineSmokeCooldown <= 0) {
+        this.engineSmokeCooldown = this.damage > 0.7 ? 0.085 : 0.14;
+        const hx = this.x + nfx * 1.45;
+        const hz = this.z + nfz * 1.45;
+        const col = this.damage > 0.7 ? (Math.random() > 0.35 ? 0x3a3f47 : 0x8b929d) : 0xdbe2ea;
+        vfx.emitSmoke(hx, this.y + 0.68, hz, col, 0.45 + this.damage * 0.55, 0.24 + this.damage * 0.22, 0.95, this.vx * 0.18, this.vz * 0.18);
+        if (this.damage > 0.75 && Math.random() < 0.35) {
+          vfx.emitSparks(hx, this.y + 0.55, hz, 3, -nfx * 0.5, -nfz * 0.5);
+        }
+      }
+    }
+
     this.syncTransform(afterSample.tangent);
     this.model.updateVisuals(dt, this);
     return afterSample;

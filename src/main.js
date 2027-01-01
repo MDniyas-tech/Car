@@ -155,6 +155,22 @@ class ApexGTGame {
     this.scene.add(playerModel.root);
     this.player = new Vehicle('player', 'APEX DRIVER', playerModel, true);
     this.player.colorHex = this.selectedPaint.hex;
+    this.player.onWallImpact = (strength, nx, nz) => {
+      const fx = Math.sin(this.player.yaw), fz = Math.cos(this.player.yaw);
+      const rx = -Math.cos(this.player.yaw), rz = Math.sin(this.player.yaw);
+      this.cameraRig.addShake(Math.min(0.42, strength * 0.38));
+      this.cameraRig.addFovKick(strength * 5.8);
+      this.postFX?.addImpactPulse(strength * 0.9);
+      this.hud.triggerImpactFlash(strength, -(nx * rx + nz * rz), -(nx * fx + nz * fz));
+      this.playerHealth = Math.max(10, this.playerHealth - strength * 10.5);
+      navigator.vibrate?.(strength > 0.6 ? [35, 18, 60] : [20]);
+      if (strength > 0.52) {
+        this._hitstopTimer = 0.022 + strength * 0.024;
+      }
+      if (strength > 0.80) {
+        this.slowMoTimer = Math.max(this.slowMoTimer, 0.18);
+      }
+    };
 
     // 5 AI GT3 Rivals
     const aiCars = AI_ROSTER.map((spec, idx) => {
@@ -393,6 +409,7 @@ class ApexGTGame {
       car.reset(pose);
     });
     this.raceTime = 0;
+    this.playerHealth = 100;
     this.finishOrbit = false;
     this.track.setStartLights(0, false);
   }
@@ -538,15 +555,29 @@ class ApexGTGame {
             if (imp > 1.8) {
               const mx = (a.x + b.x) * 0.5;
               const mz = (a.z + b.z) * 0.5;
-              this.vfx.emitSparks(mx, a.y, mz, Math.floor(8 + strength * 18), nx, nz);
-              this.vfx.emitSmoke(mx, a.y + 0.35, mz, 0xcbd5e1, 0.95 + strength * 0.75, 0.38, 1.1);
+              a.damage = Math.min(1.0, a.damage + strength * 0.14);
+              b.damage = Math.min(1.0, b.damage + strength * 0.14);
+              a.hitFlickerTimer = Math.max(a.hitFlickerTimer, 0.22 + strength * 0.25);
+              b.hitFlickerTimer = Math.max(b.hitFlickerTimer, 0.22 + strength * 0.25);
+              this.vfx.emitImpactBurst(mx, a.y, mz, nx, nz, strength, a.isPlayer ? b.colorHex : a.colorHex);
               if (a.isPlayer || b.isPlayer) {
-                this.cameraRig.addShake(Math.min(0.36, strength * 0.34));
-                this.cameraRig.addFovKick(strength * 5.0);
-                this.playerHealth = Math.max(12, this.playerHealth - strength * 8.5);
+                const pCar = a.isPlayer ? a : b;
+                const hitNx = a.isPlayer ? nx : -nx;
+                const hitNz = a.isPlayer ? nz : -nz;
+                const pfx = Math.sin(pCar.yaw), pfz = Math.cos(pCar.yaw);
+                const prx = -Math.cos(pCar.yaw), prz = Math.sin(pCar.yaw);
+                this.cameraRig.addShake(Math.min(0.45, strength * 0.42));
+                this.cameraRig.addFovKick(strength * 6.5);
+                this.postFX?.addImpactPulse(strength);
+                this.hud.triggerImpactFlash(strength, hitNx * prx + hitNz * prz, hitNx * pfx + hitNz * pfz);
+                this.playerHealth = Math.max(10, this.playerHealth - strength * 11.0);
                 this.audio.playImpact(Math.max(0.28, strength));
-                if (impactSpeed > 11.5) {
-                  this._hitstopTimer = 0.026; // crisp cinematic impact punch frame!
+                navigator.vibrate?.(strength > 0.6 ? [40, 20, 75] : [22]);
+                if (impactSpeed > 9.5) {
+                  this._hitstopTimer = Math.min(0.048, 0.02 + strength * 0.028); // crisp cinema punch frame!
+                }
+                if (strength > 0.80) {
+                  this.slowMoTimer = Math.max(this.slowMoTimer, 0.20); // brief dramatic slow-mo tail!
                 }
               }
             }
