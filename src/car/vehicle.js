@@ -148,6 +148,7 @@ export class Vehicle {
     this.throttle = canMove ? clamp(input.throttle, 0, 1) : 0;
     this.braking = canMove ? clamp(input.brake, 0, 1) : 0;
     this.handbrake = canMove && !!input.handbrake;
+    this.drifting = false;
 
     // Speed-sensitive smooth steering transitions (prevents twitchy high-speed snapping)
     const speedNorm = clamp(Math.abs(vf) / 88, 0, 1);
@@ -194,7 +195,8 @@ export class Vehicle {
     if (this.boosting) {
       this.boostFuel = Math.max(0, this.boostFuel - dt * 0.26);
     } else {
-      const recharge = 0.032 + (this.braking > 0.3 && Math.abs(vf) > 22 ? 0.095 : 0) + (this.slipstreaming ? 0.075 : 0);
+      const driftBonus = this.handbrake && Math.abs(this.steerInput) > 0.12 && vf > 12 ? 0.13 : 0;
+      const recharge = 0.032 + (this.braking > 0.3 && Math.abs(vf) > 22 ? 0.095 : 0) + (this.slipstreaming ? 0.075 : 0) + driftBonus;
       this.boostFuel = Math.min(1.0, this.boostFuel + dt * recharge);
     }
 
@@ -226,8 +228,14 @@ export class Vehicle {
       }
     }
 
+    // Controllable Space-bar drifting when turning at speed!
+    const activeDrift = this.handbrake && Math.abs(this.steerInput) > 0.08 && vf > 11.5;
+    this.drifting = activeDrift;
+
     if (this.handbrake && Math.abs(vf) > 3) {
-      longAccel -= Math.sign(vf) * 16.5;
+      // Preserve drift momentum smoothly on throttle; firmer handbrake drag off-throttle
+      const hbDrag = activeDrift ? (this.throttle > 0.25 ? 3.8 : 9.5) : 16.5;
+      longAccel -= Math.sign(vf) * hbDrag;
     }
 
     // Aerodynamic quadratic drag (tuned so max speed ~322 km/h, ~345 km/h w/ boost)
@@ -241,27 +249,30 @@ export class Vehicle {
     const speedCap = this.boosting ? 96.5 : this.maxSpeedMs; // ~320 km/h normal, ~347 km/h DRS
     vf = clamp(vf, -16.5, speedCap);
 
-    // Kinematic Bicycle-Model Turning Radius: omega = (v / L) * tan(delta)
-    // Physically prevents rotating in place and enforces true car turning radius!
+    // Kinematic Bicycle-Model Turning Radius + crisp Space-bar drift kick!
     const steerAngleRad = this.visualSteer;
     const tanSteer = Math.tan(steerAngleRad);
     const lowSpeedFade = clamp(Math.abs(vf) / 1.2, 0, 1);
-    let targetYawRate = (vf / this.wheelbase) * tanSteer * lowSpeedFade;
-    // Slight safe cornering grip limit (lateral acceleration <= ~1.85g * gripMult * downforce)
+    const driftYawBoost = activeDrift ? 1.48 : 1.0;
+    let targetYawRate = (vf / this.wheelbase) * tanSteer * lowSpeedFade * driftYawBoost;
+    // Slight safe cornering grip limit (higher controlled yaw ceiling when actively drifting)
     const downforce = 1 + (vf * vf) * 0.00022;
-    const maxLatAccel = (this.handbrake ? 11.0 : 18.5) * gripMult * downforce;
+    const maxLatAccel = (activeDrift ? 21.5 : this.handbrake ? 14.0 : 18.5) * gripMult * downforce;
     if (Math.abs(vf) > 6.0) {
-      const maxYaw = maxLatAccel / Math.abs(vf);
+      const maxYaw = Math.min(activeDrift ? 2.15 : 1.85, maxLatAccel / Math.abs(vf));
       targetYawRate = clamp(targetYawRate, -maxYaw, maxYaw);
     }
-    this.yawRate = damp(this.yawRate, targetYawRate, this.handbrake ? 7.5 : 14.0, dt);
+    this.yawRate = damp(this.yawRate, targetYawRate, activeDrift ? 6.2 : this.handbrake ? 7.5 : 14.0, dt);
     this.yaw = wrapAngle(this.yaw + this.yawRate * dt);
 
-    // High lateral tire grip — cars track cleanly without unnatural sideways sliding!
-    // Controlled slip only appears on deliberate handbrake or loose gravel/grass surfaces.
-    const latGrip = (this.handbrake ? 4.8 : 20.5) * gripMult * downforce;
+    // High lateral grip normally; deliberate smooth rear slide while holding Space in turns!
+    const latGrip = (activeDrift ? 1.95 : this.handbrake ? 4.2 : 20.5) * gripMult * downforce;
     vl = damp(vl, 0, latGrip, dt);
-    if (!this.handbrake && this.surface === 'asphalt' && Math.abs(vl) < 0.35) {
+    if (activeDrift) {
+      // Gently feed tail-out lateral velocity opposite steering input for unmistakable slide feel
+      const driftSlideTarget = -Math.sign(this.steerInput) * clamp(vf * 0.34, 4.5, 16.0);
+      vl = damp(vl, driftSlideTarget, 2.8, dt);
+    } else if (!this.handbrake && this.surface === 'asphalt' && Math.abs(vl) < 0.35) {
       vl = 0; // dead-zone lock eliminates micro sideways drift on straights
     }
 
@@ -392,7 +403,7 @@ export class Vehicle {
     const rearOffset = -1.32;
     const trackHalf = 0.94;
     const launchWheelspin = this.throttle > 0.78 && this.gear === 1 && this.speedKmh > 6 && this.speedKmh < 68 && this.surface === 'asphalt';
-    const hardSlide = this.tireSlip > 0.28 || (this.braking > 0.7 && this.speedKmh > 85) || this.handbrake && this.speedKmh > 18;
+    const hardSlide = this.drifting || this.tireSlip > 0.28 || (this.braking > 0.7 && this.speedKmh > 85) || this.handbrake && this.speedKmh > 18;
 
     if (vfx && (hardSlide || launchWheelspin) && this.surface !== 'grass') {
       if (this.skidCooldown <= 0 && this.surface === 'asphalt') {

@@ -169,7 +169,7 @@ export class RaceHUD {
           <div class="objective-card">
             <div class="micro-label">Mission Objective</div>
             <div class="obj-title" id="hud-obj-title">FINISH TOP 3 • LAP 1/3</div>
-            <div class="obj-sub" id="hud-obj-sub">Use Shift DRS or 1–3 Abilities</div>
+            <div class="obj-sub" id="hud-obj-sub">Hold Space to Drift • Shift DRS</div>
           </div>
         </div>
 
@@ -208,31 +208,17 @@ export class RaceHUD {
         <div class="banner-toast" id="banner-toast">GO!</div>
         <div class="wrong-way" id="wrong-way">&#9888; WRONG WAY</div>
         <div class="slipstream-tag" id="slipstream-tag">SLIPSTREAM</div>
+        <div class="drift-tag" id="drift-tag">DRIFT</div>
 
         <div class="hud-bottom-left">
           <span>CAM: <strong id="hud-cam-label">CHASE</strong></span>
           <span>&bull;</span>
+          <span><span class="kbd">SPACE</span> Drift</span>
+          <span>&bull;</span>
+          <span><span class="kbd">SHIFT</span> DRS</span>
+          <span>&bull;</span>
           <span><span class="kbd">C</span> Cycle</span>
           <span><span class="kbd">R</span> Reset</span>
-        </div>
-
-        <!-- Bottom-Center AAA Ability Selection Dock -->
-        <div class="ability-dock" id="ability-dock">
-          <button class="ability-slot" data-ability="emp" id="ab-emp">
-            <span class="ability-key">1</span>
-            <span class="ability-name">EMP Pulse</span>
-            <div class="ability-cd" id="cd-emp"></div>
-          </button>
-          <button class="ability-slot" data-ability="surge" id="ab-surge">
-            <span class="ability-key">2</span>
-            <span class="ability-name">Hyper Surge</span>
-            <div class="ability-cd" id="cd-surge"></div>
-          </button>
-          <button class="ability-slot" data-ability="flare" id="ab-flare">
-            <span class="ability-key">3</span>
-            <span class="ability-name">Sonic Flare</span>
-            <div class="ability-cd" id="cd-flare"></div>
-          </button>
         </div>
 
         <div class="speed-cluster">
@@ -372,15 +358,13 @@ export class RaceHUD {
     this.elClock = q('hud-clock');
     this.elOptClock = q('opt-clock');
     this.elOptClockVal = q('opt-clock-val');
-    this.elCdEmp = q('cd-emp');
-    this.elCdSurge = q('cd-surge');
-    this.elCdFlare = q('cd-flare');
     this.elCamLabel = q('hud-cam-label');
     this.elBtnCam = q('btn-cam');
     this.elBtnLine = q('btn-line');
     this.elBtnMute = q('btn-mute');
     this.elWrongWay = q('wrong-way');
     this.elSlipstream = q('slipstream-tag');
+    this.elDriftTag = q('drift-tag');
     this.elLightsWrap = q('start-lights-wrap');
     this.elToast = q('banner-toast');
     this.elPauseModal = q('pause-modal');
@@ -521,11 +505,6 @@ export class RaceHUD {
     this.root.querySelector('#btn-garage-pause').addEventListener('click', () => this.cb.onReturnGarage?.());
     this.root.querySelector('#btn-race-again').addEventListener('click', () => this.cb.onStartRace?.());
     this.root.querySelector('#btn-garage-res').addEventListener('click', () => this.cb.onReturnGarage?.());
-
-    // Ability dock click triggers
-    this.root.querySelectorAll('.ability-slot').forEach((btn) => {
-      btn.addEventListener('click', () => this.cb.onTriggerAbility?.(btn.dataset.ability));
-    });
 
     // Pause menu Graphics & Audio settings
     this.root.querySelectorAll('[data-p-fx]').forEach((chip) => {
@@ -722,20 +701,7 @@ export class RaceHUD {
         this.elObjTitle.textContent = position <= 3
           ? `HOLD P${position} • LAP ${lapCur}/${totalLaps}`
           : `REACH TOP 3 • LAP ${lapCur}/${totalLaps}`;
-        if (this.elObjSub) this.elObjSub.textContent = 'Use Shift DRS or 1–3 Abilities';
-      }
-      if (extra.cooldowns) {
-        const map = [
-          { el: this.elCdEmp, cd: extra.cooldowns.emp, max: extra.maxCooldowns.emp },
-          { el: this.elCdSurge, cd: extra.cooldowns.surge, max: extra.maxCooldowns.surge },
-          { el: this.elCdFlare, cd: extra.cooldowns.flare, max: extra.maxCooldowns.flare },
-        ];
-        map.forEach((m) => {
-          if (!m.el) return;
-          const pct = Math.max(0, Math.min(1, 1 - m.cd / m.max));
-          m.el.style.transform = `scaleX(${pct})`;
-          m.el.parentElement.classList.toggle('cooling', m.cd > 0.05);
-        });
+        if (this.elObjSub) this.elObjSub.textContent = 'Hold Space to Drift • Shift DRS';
       }
     }
 
@@ -763,6 +729,7 @@ export class RaceHUD {
 
     this.elWrongWay.classList.toggle('visible', player.wrongWay);
     this.elSlipstream.classList.toggle('visible', player.slipstreaming);
+    if (this.elDriftTag) this.elDriftTag.classList.toggle('visible', !!player.drifting && player.speedKmh > 18);
 
     // Subtle speed vignette when screaming past 230 km/h or using DRS boost
     const warp = Math.max(0, (player.speedKmh - 210) / 130) + (player.boosting ? 0.35 : 0);

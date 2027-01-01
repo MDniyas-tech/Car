@@ -44,8 +44,6 @@ class ApexGTGame {
     this.cars = [];
     this.player = null;
     this.playerHealth = 100;
-    this.abilityCooldowns = { emp: 0, surge: 0, flare: 0 };
-    this.abilityMaxCD = { emp: 6.0, surge: 8.0, flare: 7.0 };
     this.fpsAccum = 0;
     this.fpsFrames = 0;
     this.currentFps = 60;
@@ -238,7 +236,6 @@ class ApexGTGame {
         this.clock.autoAdvance = on;
       },
       onShakeChange: (scale) => this.cameraRig.setShakeScale(scale),
-      onTriggerAbility: (id) => this.triggerAbility(id),
       onToggleFullscreen: () => {
         if (!document.fullscreenElement) {
           document.documentElement.requestFullscreen?.().catch(() => {});
@@ -292,12 +289,6 @@ class ApexGTGame {
         this.hud.syncMuteToggle(this.audio.muted);
       } else if (e.code === 'KeyR' && this.mode === 'racing') {
         this.resetPlayerOnTrack();
-      } else if (e.code === 'Digit1' && this.mode === 'racing') {
-        this.triggerAbility('emp');
-      } else if (e.code === 'Digit2' && this.mode === 'racing') {
-        this.triggerAbility('surge');
-      } else if (e.code === 'Digit3' && this.mode === 'racing') {
-        this.triggerAbility('flare');
       } else if (e.code === 'Escape' && (this.mode === 'racing' || this.mode === 'paused')) {
         this.togglePause();
       }
@@ -316,47 +307,6 @@ class ApexGTGame {
       this.cameraRig.setLookBehind(false);
       this.hud.setRearActive(false);
     });
-  }
-
-  triggerAbility(id) {
-    if (!this.player || this.mode !== 'racing') return;
-    if ((this.abilityCooldowns[id] || 0) > 0.05) return;
-
-    this.abilityCooldowns[id] = this.abilityMaxCD[id] || 6.0;
-    const p = this.player;
-
-    if (id === 'emp') {
-      // EMP Pulse: expanding cyan shockwave + slight slow pulse to nearby AI + energy cost
-      p.boostFuel = Math.max(0, p.boostFuel - 0.35);
-      this.energyFX?.triggerPulse(p.x, p.y, p.z, 0x38bdf8, 28, false);
-      this.cameraRig.addShake(0.18);
-      this.audio.playShiftPop();
-      this.hud.showToast('EMP PULSE', 1.1);
-      this.cars.forEach((other) => {
-        if (!other.isPlayer && Math.hypot(other.x - p.x, other.z - p.z) < 28) {
-          other.vx *= 0.72;
-          other.vz *= 0.72;
-        }
-      });
-    } else if (id === 'surge') {
-      // Hyper Surge: kinetic overdrive burst + instant speed kick (drains 30% ENG)
-      p.boostFuel = Math.max(0, p.boostFuel - 0.30);
-      p.flameTimer = 0.65;
-      p.vx += Math.sin(p.yaw) * 14;
-      p.vz += Math.cos(p.yaw) * 14;
-      this.energyFX?.triggerPulse(p.x, p.y, p.z, 0xa855f7, 18, false);
-      this.cameraRig.addShake(0.22);
-      this.audio.playShiftPop();
-      this.hud.showToast('HYPER SURGE', 1.1);
-    } else if (id === 'flare') {
-      // Sonic Flare: amber plasma shockwave + decorative debris + integrity repair (drains 40% ENG)
-      p.boostFuel = Math.max(0, p.boostFuel - 0.40);
-      this.energyFX?.triggerPulse(p.x, p.y, p.z, 0xf59e0b, 30, true);
-      this.playerHealth = Math.min(100, this.playerHealth + 20);
-      this.cameraRig.addShake(0.28);
-      this.audio.playImpact(0.5);
-      this.hud.showToast('SONIC FLARE', 1.1);
-    }
   }
 
   _syncClockEffects(sample) {
@@ -841,9 +791,6 @@ class ApexGTGame {
       });
 
       if (this.mode === 'racing') {
-        Object.keys(this.abilityCooldowns).forEach((k) => {
-          this.abilityCooldowns[k] = Math.max(0, this.abilityCooldowns[k] - dt);
-        });
         this.playerHealth = Math.min(100, this.playerHealth + dt * 1.4);
 
         const standings = this._getStandings();
@@ -859,8 +806,6 @@ class ApexGTGame {
             frameMs: this.currentFrameMs,
             clockText: this.clock ? `${this.clock.getFormattedTime()} • ${this.clock.getPhaseLabel()}` : null,
             health: this.playerHealth,
-            cooldowns: this.abilityCooldowns,
-            maxCooldowns: this.abilityMaxCD,
           }
         );
       }

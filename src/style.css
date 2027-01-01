@@ -1283,71 +1283,29 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Bottom-Center AAA Ability Bar */
-.ability-dock {
+/* Subtle drift indicator pill */
+.drift-tag {
   position: absolute;
-  bottom: 24px;
+  bottom: 92px;
   left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  gap: 10px;
-  pointer-events: auto;
-}
-
-.ability-slot {
-  position: relative;
-  width: 96px;
-  padding: 8px 8px 7px;
-  border-radius: 10px;
-  background: linear-gradient(160deg, rgba(20, 26, 36, 0.9), rgba(10, 14, 20, 0.82));
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  backdrop-filter: blur(12px);
-  color: #f8fafc;
-  cursor: pointer;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  transition: transform 0.14s ease, border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.ability-slot:hover {
-  transform: translateY(-2px);
-  border-color: rgba(56, 189, 248, 0.75);
-  box-shadow: 0 0 18px rgba(56, 189, 248, 0.3);
-}
-
-.ability-slot.cooling {
-  opacity: 0.6;
-}
-
-.ability-key {
+  transform: translateX(-50%) scale(0.92);
+  padding: 5px 16px;
+  border-radius: 999px;
+  background: rgba(249, 115, 22, 0.22);
+  border: 1px solid rgba(251, 146, 60, 0.72);
+  color: #fed7aa;
   font-family: var(--font-display);
-  font-size: 0.6rem;
+  font-size: 0.78rem;
   font-weight: 700;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: rgba(56, 189, 248, 0.22);
-  color: #bae6fd;
+  letter-spacing: 0.16em;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease, transform 0.12s ease;
 }
 
-.ability-name {
-  font-family: var(--font-display);
-  font-size: 0.66rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.ability-cd {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 3px;
-  background: #38bdf8;
-  transform-origin: left center;
+.drift-tag.visible {
+  opacity: 1;
+  transform: translateX(-50%) scale(1);
 }
 
 /* Settings Panel inside Pause Modal */
@@ -1389,6 +1347,4 @@ body {
   .speed-cluster { bottom: 14px; right: 14px; width: 196px; padding: 10px 12px; }
   .speed-num { font-size: 2.5rem; }
   .hud-bottom-left { display: none; }
-  .ability-dock { bottom: 14px; gap: 6px; }
-  .ability-slot { width: 76px; padding: 6px 4px; }
 }
