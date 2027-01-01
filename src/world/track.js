@@ -10,6 +10,7 @@ import {
   createBrakeBoardTexture,
   createCheckeredTexture,
   createCurbTexture,
+  createGarageBayTexture,
   createGlowTexture,
   createGrassTextures,
   createGravelTexture,
@@ -657,43 +658,54 @@ export class RaceTrack {
   }
 
   _buildMountains() {
-    // Dramatic distant mountain range ring framing the circuit horizon
-    const count = 36;
+    // Sculpted vertex-displaced alpine ridge ring (no sharp cartoon cone hats!)
+    const count = 32;
     const rand = mulberry32(8831);
     const mtMat = new THREE.MeshStandardMaterial({
-      color: 0x5c6670,
-      roughness: 0.92,
+      vertexColors: true,
+      roughness: 0.94,
       metalness: 0.02,
-      flatShading: true,
+      flatShading: false,
     });
-    const peakMat = new THREE.MeshStandardMaterial({
-      color: 0xdce4ed,
-      roughness: 0.8,
-      metalness: 0.0,
-      flatShading: true,
-    });
+    const rockCol = new THREE.Color(0x46515d);
+    const ridgeCol = new THREE.Color(0x5a6875);
+    const snowCol = new THREE.Color(0xd2dce6);
+    const tmpCol = new THREE.Color();
 
     for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2 + (rand() - 0.5) * 0.08;
-      const dist = 540 + rand() * 190;
-      const r = 85 + rand() * 95;
-      const h = 110 + rand() * 145;
+      const a = (i / count) * Math.PI * 2 + (rand() - 0.5) * 0.07;
+      const dist = 560 + rand() * 190;
+      const r = 115 + rand() * 105;
+      const h = 95 + rand() * 125;
 
-      const geo = new THREE.ConeGeometry(r, h, 7 + Math.floor(rand() * 3));
-      const mesh = new THREE.Mesh(geo, mtMat);
-      mesh.position.set(Math.cos(a) * dist, h * 0.42 - 12, Math.sin(a) * dist);
-      mesh.rotation.y = rand() * Math.PI;
-      mesh.scale.set(1 + rand() * 0.5, 1, 0.8 + rand() * 0.5);
-      this.scene.add(mesh);
+      const geo = new THREE.ConeGeometry(r, h, 24, 8, false);
+      const pos = geo.attributes.position;
+      const colors = new Float32Array(pos.count * 3);
+      for (let v = 0; v < pos.count; v++) {
+        const vx = pos.getX(v);
+        const vy = pos.getY(v);
+        const vz = pos.getZ(v);
+        const hNorm = clamp((vy + h * 0.5) / h, 0, 1);
+        const n1 = fbm2D(vx * 0.015 + i * 3.1, vz * 0.015 + i * 1.7, 3);
+        const n2 = fbm2D(vx * 0.04 + i, vz * 0.04, 2);
+        const disp = (n1 - 0.45) * r * 0.48 * (1 - hNorm * 0.45) + (n2 - 0.5) * 14;
+        const radScale = 1 + (n1 - 0.45) * 0.36;
+        pos.setXYZ(v, vx * radScale, vy + disp * 0.32 - hNorm * h * 0.14, vz * radScale);
 
-      if (h > 165) {
-        const capGeo = new THREE.ConeGeometry(r * 0.36, h * 0.34, 7);
-        const cap = new THREE.Mesh(capGeo, peakMat);
-        cap.position.set(mesh.position.x, mesh.position.y + h * 0.34, mesh.position.z);
-        cap.rotation.y = mesh.rotation.y;
-        cap.scale.copy(mesh.scale);
-        this.scene.add(cap);
+        const snowLine = smoothstep(0.56 + (n1 - 0.5) * 0.24, 0.80, hNorm);
+        tmpCol.copy(rockCol).lerp(ridgeCol, clamp(hNorm * 1.1, 0, 1)).lerp(snowCol, snowLine * 0.78);
+        colors[v * 3] = tmpCol.r;
+        colors[v * 3 + 1] = tmpCol.g;
+        colors[v * 3 + 2] = tmpCol.b;
       }
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geo.computeVertexNormals();
+
+      const mesh = new THREE.Mesh(geo, mtMat);
+      mesh.position.set(Math.cos(a) * dist, h * 0.34 - 18, Math.sin(a) * dist);
+      mesh.rotation.y = rand() * Math.PI;
+      mesh.scale.set(1.25 + rand() * 0.65, 1, 0.85 + rand() * 0.45);
+      this.scene.add(mesh);
     }
   }
 
@@ -754,11 +766,11 @@ export class RaceTrack {
       gs.add(col);
     }
 
-    // Colorful crowd dots along grandstand tiers
-    const crowdGeo = new THREE.BoxGeometry(0.55, 0.85, 0.55);
-    const crowdMat = new THREE.MeshStandardMaterial({ roughness: 0.9 });
+    // Natural muted spectators with varied heights/silhouettes along grandstand tiers
+    const crowdGeo = new THREE.CylinderGeometry(0.19, 0.24, 0.82, 6);
+    const crowdMat = new THREE.MeshStandardMaterial({ roughness: 0.92 });
     const rand = mulberry32(31415);
-    const crowdPalette = [0xef4444, 0x3b82f6, 0xf8fafc, 0xfacc15, 0x10b981, 0xf97316, 0x1e293b];
+    const crowdPalette = [0x6b282b, 0x2d435f, 0x8b929d, 0x7b6a3b, 0x2b5548, 0x6f432c, 0x1e2530, 0x475569];
     const crowdCount = 480;
     const crowd = new THREE.InstancedMesh(crowdGeo, crowdMat, crowdCount);
     const dummy = new THREE.Object3D();
@@ -766,8 +778,10 @@ export class RaceTrack {
     for (let i = 0; i < crowdCount; i++) {
       const tier = Math.floor(rand() * 6);
       const cz = (rand() - 0.5) * (standLen - 6);
-      dummy.position.set(standX - tier * 2.1 + (rand() - 0.5) * 0.7, 1.55 + tier * 0.9, cz);
-      dummy.rotation.y = Math.PI / 2;
+      const sy = 0.85 + rand() * 0.32;
+      dummy.position.set(standX - tier * 2.1 + (rand() - 0.5) * 0.7, 1.48 + tier * 0.9, cz);
+      dummy.rotation.y = Math.PI / 2 + (rand() - 0.5) * 0.4;
+      dummy.scale.set(0.9 + rand() * 0.2, sy, 0.9 + rand() * 0.2);
       dummy.updateMatrix();
       crowd.setMatrixAt(i, dummy.matrix);
       color.setHex(crowdPalette[Math.floor(rand() * crowdPalette.length)]);
@@ -790,12 +804,15 @@ export class RaceTrack {
     upperDeck.castShadow = true;
     gs.add(upperDeck);
 
-    // Glowing garage bays (separate from floodlights so bays glow warmly without blooming whiteout!)
+    // Detailed recessed pit garage bays with interior strip lighting & tool cabinets!
+    const bayTex = createGarageBayTexture();
     const bayMat = new THREE.MeshStandardMaterial({
-      color: 0xeef2f7,
-      emissive: 0xffd9a0,
+      map: bayTex,
+      emissiveMap: bayTex,
+      emissive: 0xffd9a8,
       emissiveIntensity: 0.35,
-      roughness: 0.45,
+      roughness: 0.65,
+      metalness: 0.2,
     });
     this.garageBayMat = bayMat;
     for (let z = -44; z <= 32; z += 11) {
@@ -1099,8 +1116,8 @@ export class RaceTrack {
     this.roadReflector = createWetAsphaltReflector(this.roadHalfWidth * 1.92, 260, {
       textureWidth: 512,
       textureHeight: 512,
-      strength: 0.54,
-      color: 0xd0e2f5,
+      strength: 0.16,
+      color: 0xc2d4e8,
     });
     this.roadReflector.position.set(sp.x, sp.y + 0.09, sp.z - 22);
     this.roadReflector.rotation.z = -yaw;
@@ -1196,15 +1213,15 @@ export class RaceTrack {
 
   setWetness(wetness) {
     if (this.roadReflector && this.roadReflector.material?.uniforms?.uStrength) {
-      const base = this.isNightMode ? 0.48 : 0.22;
-      this.roadReflector.material.uniforms.uStrength.value = Math.min(0.92, base + wetness * 0.68);
+      const base = this.isNightMode ? 0.38 : 0.16;
+      this.roadReflector.material.uniforms.uStrength.value = Math.min(0.84, base + wetness * 0.52);
     }
   }
 
   setNightMode(isNight) {
     this.isNightMode = isNight;
     if (this.garageBayMat) {
-      this.garageBayMat.emissiveIntensity = isNight ? 0.92 : 0.32;
+      this.garageBayMat.emissiveIntensity = isNight ? 0.95 : 0.32;
     }
     this.floodlightMats.forEach((m) => {
       m.emissiveIntensity = isNight ? 3.8 : 0.2;
@@ -1218,7 +1235,7 @@ export class RaceTrack {
       });
     }
     if (this.roadReflector && this.roadReflector.material?.uniforms?.uStrength) {
-      this.roadReflector.material.uniforms.uStrength.value = isNight ? 0.78 : 0.50;
+      this.roadReflector.material.uniforms.uStrength.value = isNight ? 0.42 : 0.16;
     }
     if (this.lakeReflector && this.lakeReflector.material?.uniforms?.color) {
       this.lakeReflector.material.uniforms.color.value.setHex(isNight ? 0x6c8cb0 : 0xa6c9e8);

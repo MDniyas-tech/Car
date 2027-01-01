@@ -50,6 +50,15 @@ class ApexGTGame {
     this.fpsFrames = 0;
     this.currentFps = 60;
     this.currentFrameMs = 16;
+    this.frameTimes = [];
+    this.slowMoTimer = 0;
+    this.photoMode = false;
+
+    // URL query flags: ?shot=1..6 (frozen camera bookmark), ?perf=1 (perf overlay), ?bot=1 (bot driver)
+    const params = new URLSearchParams(window.location.search);
+    this.bookmarkShot = parseInt(params.get('shot') || '0', 10) || 0;
+    this.showPerf = params.get('perf') === '1';
+    this.botDrive = params.get('bot') === '1';
 
     this._initRenderer();
     this._initWorld();
@@ -179,6 +188,11 @@ class ApexGTGame {
       onCircuitChange: (circuit) => this.switchCircuit(circuit),
       onStartRace: () => this.startRace(),
       onLookBehind: (on) => this.cameraRig.setLookBehind(on),
+      onTogglePhoto: () => this.togglePhotoMode(),
+      onPhotoChange: (p) => {
+        this.cameraRig.photoFov = p.fov;
+        this.postFX?.setPhotoOverrides(p.dof, p.exposure);
+      },
       onCycleCamera: () => this.cycleCamera(),
       onToggleLine: (on) => {
         this.racingLineOn = on;
@@ -240,6 +254,8 @@ class ApexGTGame {
       if (e.repeat) return;
       if (e.code === 'KeyC' && (this.mode === 'racing' || this.mode === 'countdown')) {
         this.cycleCamera();
+      } else if (e.code === 'KeyP' && (this.mode === 'racing' || this.mode === 'menu' || this.photoMode)) {
+        this.togglePhotoMode();
       } else if (e.code === 'KeyL') {
         this.racingLineOn = !this.racingLineOn;
         this.track.setRacingLineVisible(this.racingLineOn);
@@ -395,6 +411,17 @@ class ApexGTGame {
     this.mode = 'menu';
     this.resetGrid();
     this.hud.setMode('menu');
+  }
+
+  togglePhotoMode() {
+    this.photoMode = !this.photoMode;
+    this.hud.setPhotoVisible(this.photoMode);
+    if (this.photoMode) {
+      this.cameraRig.enterPhotoMode(this.player);
+    } else {
+      this.cameraRig.exitPhotoMode();
+      this.postFX?.setPhotoOverrides(0, 1.0);
+    }
   }
 
   togglePause() {
@@ -557,22 +584,65 @@ class ApexGTGame {
     }
     if (this.energyFX) this.energyFX.update(dt);
 
-    // Track rolling FPS & frame time for AAA HUD badge
+    // Track rolling FPS, 1% low & WebGL stats for HUD and ?perf=1 overlay
+    this._updatePerfStats(dt);
+    return weatherState;
+  }
+
+  _updatePerfStats(dt) {
+    const frameMsRaw = dt * 1000;
+    this.frameTimes.push(frameMsRaw);
+    if (this.frameTimes.length > 180) this.frameTimes.shift();
+
     this.fpsAccum += dt;
     this.fpsFrames++;
     if (this.fpsAccum >= 0.4) {
       this.currentFps = Math.round(this.fpsFrames / this.fpsAccum);
       this.currentFrameMs = Math.round((this.fpsAccum / this.fpsFrames) * 1000);
+      if (this.showPerf && this.frameTimes.length > 10) {
+        const sorted = [...this.frameTimes].sort((a, b) => b - a);
+        const p99Ms = sorted[Math.floor(sorted.length * 0.01)] || this.currentFrameMs;
+        const low1 = Math.round(1000 / Math.max(1, p99Ms));
+        const info = this.renderer.info;
+        this.hud.updatePerfOverlay(
+          `AVG ${this.currentFps} FPS | 1% LOW ${low1} FPS | CALLS ${info.render.calls} | TRIS ${Math.round(info.render.triangles / 1000)}K | TEX ${info.memory.textures}`
+        );
+      }
       this.fpsAccum = 0;
       this.fpsFrames = 0;
     }
-    return weatherState;
   }
 
   _loop(now) {
     requestAnimationFrame((t) => this._loop(t));
-    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) / 1000));
+    let dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) / 1000));
     this.lastFrameTime = now;
+
+    // Saved camera bookmark mode (?shot=1..6 freezes time cleanly for deterministic inspection)
+    if (this.bookmarkShot >= 1 && this.bookmarkShot <= 6) {
+      if (!this._bookmarkModeSet) {
+        this._bookmarkModeSet = true;
+        this.hud.setMode('bookmark');
+        this.cameraRig.applyBookmarkShot(this.bookmarkShot, this.player);
+      }
+      this.env.update(0, this.player.model.root.position);
+      this._renderFrame();
+      this._updatePerfStats(dt);
+      return;
+    }
+
+    // Photo Mode (freezes simulation while player orbits, zooms, adjusts FOV/DOF/exposure)
+    if (this.photoMode) {
+      this.cameraRig.updatePhotoMode(dt, this.player, this.keys);
+      this._renderFrame();
+      return;
+    }
+
+    // Short slow-motion photo-finish beat on checkered flag crossing
+    if (this.slowMoTimer > 0) {
+      this.slowMoTimer -= dt;
+      dt *= 0.35;
+    }
 
     // Brief cinematic hitstop micro-freeze on heavy high-speed hits
     if (this._hitstopTimer && this._hitstopTimer > 0) {
@@ -629,7 +699,7 @@ class ApexGTGame {
         }, 1100);
       }
 
-      this.cameraRig.updateRace(dt, this.player);
+      this.cameraRig.updateRace(dt, this.player, this.track);
       const ws = this._updateWorldAtmosphere(dt);
       this.audio.update(dt, {
         mode: 'countdown',
@@ -647,7 +717,9 @@ class ApexGTGame {
 
     if (this.mode === 'racing' || this.mode === 'finished') {
       this.raceTime += dt;
-      const pInput = this.mode === 'racing' ? this._readPlayerInput() : computeAIInput(dt, this.player, this.track, this.cars, this.player.totalProgress);
+      const pInput = this.mode === 'racing'
+        ? (this.botDrive ? computeAIInput(dt, this.player, this.track, this.cars, this.player.totalProgress) : this._readPlayerInput())
+        : computeAIInput(dt, this.player, this.track, this.cars, this.player.totalProgress);
 
       this._updateSlipstream();
       const ws = this._updateWorldAtmosphere(dt);
@@ -667,6 +739,7 @@ class ApexGTGame {
             if (car.isPlayer && this.mode === 'racing') {
               this.mode = 'finished';
               this.finishOrbit = true;
+              this.slowMoTimer = 1.65; // dramatic slow-motion photo-finish beat!
               this.audio.playLapChime(true);
               this.hud.showResults(this._getStandings(), this.player, this.raceTime);
             }
@@ -683,12 +756,25 @@ class ApexGTGame {
       if (this.finishOrbit) {
         this.cameraRig.updateOrbit(dt, this.player, 6.8, 2.25);
       } else {
-        this.cameraRig.updateRace(dt, this.player);
+        this.cameraRig.updateRace(dt, this.player, this.track);
       }
+
+      // Windscreen rain sheeting scales smoothly with live rain & speed
+      const glassWet = ws.rainIntensity * Math.min(1, 0.25 + this.player.speedKmh / 160);
+      this.hud.setRainGlass(glassWet * 0.72);
+
+      // Gentle controller haptic pulse on rumble strips
+      if (this.player.surface === 'curb' && this.player.speedKmh > 30 && Math.random() < 0.25) {
+        navigator.vibrate?.([14]);
+      }
+
+      // Acoustic reverb zone when passing under the start/finish gantry & grandstands
+      const nearGantry = Math.hypot(this.player.x - this.track.points[this.track.startIndex].x, this.player.z - this.track.points[this.track.startIndex].z) < 42;
 
       this.audio.update(dt, {
         mode: this.mode,
         paused: false,
+        inTunnel: nearGantry,
         rpmNorm: this.player.rpmNorm,
         speedKmh: this.player.speedKmh,
         throttle: this.player.throttle,

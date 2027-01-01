@@ -188,6 +188,7 @@ export class RaceHUD {
             <button class="icon-btn active" id="btn-line" title="Toggle Racing Line (L)">Line</button>
             <button class="icon-btn" id="btn-cam" title="Switch Camera (C)">Chase</button>
             <button class="icon-btn" id="btn-rear" title="Hold or click to Look Behind (B / Tab)">Rear</button>
+            <button class="icon-btn" id="btn-photo" title="Photo Mode (P)">Photo</button>
             <button class="icon-btn" id="btn-mute" title="Toggle Audio (M)">SFX</button>
             <button class="icon-btn" id="btn-fs" title="Toggle Fullscreen">&#9974;</button>
             <button class="icon-btn" id="btn-pause" title="Pause &amp; Settings (Esc)">Pause</button>
@@ -312,6 +313,21 @@ export class RaceHUD {
         </div>
       </div>
 
+      <!-- Photo Mode Panel -->
+      <div class="photo-panel" id="photo-panel">
+        <div class="control-label"><span>Photo Mode &bull; WASD Orbit / Q-E Pitch</span><button class="icon-btn" id="btn-photo-exit">Exit (P)</button></div>
+        <div class="setting-row"><span>FOV</span><input type="range" id="ph-fov" min="22" max="82" value="42" /></div>
+        <div class="setting-row"><span>Depth of Field</span><input type="range" id="ph-dof" min="0" max="100" value="0" /></div>
+        <div class="setting-row"><span>Exposure</span><input type="range" id="ph-exp" min="50" max="160" value="100" /></div>
+        <div class="modal-actions">
+          <button class="btn-secondary" id="btn-photo-hud">Hide HUD</button>
+          <button class="btn-primary" id="btn-photo-done">Resume</button>
+        </div>
+      </div>
+
+      <!-- Optional ?perf=1 Overlay -->
+      <div class="perf-overlay" id="perf-overlay" style="display:none;">PERF</div>
+
       <!-- Race Results Modal -->
       <div class="modal-overlay" id="results-modal">
         <div class="modal-card">
@@ -375,6 +391,9 @@ export class RaceHUD {
     this.elResPos = q('res-pos');
     this.elResBest = q('res-best');
     this.elResTop = q('res-top');
+    this.elPerfOverlay = q('perf-overlay');
+    this.elPhotoPanel = q('photo-panel');
+    this.elRainGlass = document.getElementById('rain-glass');
     this.elSpeedLines = document.getElementById('speed-lines');
 
     this.rpmSegs = Array.from(this.root.querySelectorAll('.rpm-seg'));
@@ -457,6 +476,30 @@ export class RaceHUD {
         this.cb.onLookBehind?.(toggleRear);
       });
     }
+    const btnPhoto = this.root.querySelector('#btn-photo');
+    if (btnPhoto) btnPhoto.addEventListener('click', () => this.cb.onTogglePhoto?.());
+    const btnPhotoExit = this.root.querySelector('#btn-photo-exit');
+    if (btnPhotoExit) btnPhotoExit.addEventListener('click', () => this.cb.onTogglePhoto?.());
+    const btnPhotoDone = this.root.querySelector('#btn-photo-done');
+    if (btnPhotoDone) btnPhotoDone.addEventListener('click', () => this.cb.onTogglePhoto?.());
+    const btnPhotoHud = this.root.querySelector('#btn-photo-hud');
+    if (btnPhotoHud) {
+      btnPhotoHud.addEventListener('click', () => {
+        this.elRaceHud.style.opacity = this.elRaceHud.style.opacity === '0' ? '1' : '0';
+      });
+    }
+    const phFov = this.root.querySelector('#ph-fov');
+    const phDof = this.root.querySelector('#ph-dof');
+    const phExp = this.root.querySelector('#ph-exp');
+    const pushPhoto = () => this.cb.onPhotoChange?.({
+      fov: phFov ? parseFloat(phFov.value) : 42,
+      dof: phDof ? parseFloat(phDof.value) / 100 : 0,
+      exposure: phExp ? parseFloat(phExp.value) / 100 : 1.0,
+    });
+    phFov?.addEventListener('input', pushPhoto);
+    phDof?.addEventListener('input', pushPhoto);
+    phExp?.addEventListener('input', pushPhoto);
+
     this.elBtnCam.addEventListener('click', () => this.cb.onCycleCamera?.());
     this.elBtnLine.addEventListener('click', () => {
       this.racingLineOn = !this.racingLineOn;
@@ -579,6 +622,22 @@ export class RaceHUD {
     if (mode !== 'racing') {
       this.elSpeedLines.style.opacity = '0';
     }
+  }
+
+  setPhotoVisible(on) {
+    if (this.elPhotoPanel) this.elPhotoPanel.classList.toggle('visible', on);
+    if (!on && this.elRaceHud) this.elRaceHud.style.opacity = '';
+  }
+
+  updatePerfOverlay(text) {
+    if (this.elPerfOverlay) {
+      this.elPerfOverlay.style.display = 'block';
+      this.elPerfOverlay.textContent = text;
+    }
+  }
+
+  setRainGlass(opacity) {
+    if (this.elRainGlass) this.elRainGlass.style.opacity = String(Math.max(0, Math.min(0.85, opacity)));
   }
 
   setRearActive(on) {

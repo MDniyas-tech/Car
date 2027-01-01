@@ -1217,3 +1217,46 @@ export function createMudBermTexture() {
   return configureTexture(c, 1, 1, true);
 }
 
+/**
+ * Generates realistic dark recessed pit garage bay interior / roll-up door texture.
+ */
+export function createGarageBayTexture() {
+  const w = 256;
+  const h = 128;
+  const c = makeCanvas(w, h);
+  const ctx = c.getContext('2d');
+  // Deep interior shadow gradient
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, '#101620');
+  g.addColorStop(0.28, '#1a2230');
+  g.addColorStop(0.75, '#121822');
+  g.addColorStop(1, '#262d38');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle recessed tool wall panels
+  ctx.fillStyle = '#232c3b';
+  for (let x = 22; x < w - 22; x += 54) {
+    ctx.fillRect(x, 42, 42, 54);
+    ctx.fillStyle = '#ff4a2e';
+    ctx.fillRect(x, 42, 42, 4);
+    ctx.fillStyle = '#232c3b';
+  }
+  // Overhead warm pit ceiling light strips
+  ctx.fillStyle = '#ffe2b0';
+  ctx.fillRect(28, 12, 84, 7);
+  ctx.fillRect(144, 12, 84, 7);
+  // Subtle red/white floor edge safety curb
+  for (let x = 0; x < w; x += 32) {
+    ctx.fillStyle = (x / 32) % 2 === 0 ? '#9ca3af' : '#1f2937';
+    ctx.fillRect(x, h - 10, 32, 10);
+  }
+  // Shutter frame border
+  ctx.strokeStyle = '#090d14';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(0, 0, w, h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+

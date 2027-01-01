@@ -57,7 +57,7 @@ const GodRaysShader = {
         vec3 s = texture2D(tDiffuse, c).rgb;
         // Isolate ONLY true solar/HDR light sources so car clearcoat reflections never white-blob!
         float lum = dot(s, vec3(0.299, 0.587, 0.114));
-        float mask = smoothstep(0.95, 1.85, lum);
+        float mask = smoothstep(1.35, 2.25, lum);
         rays += s * mask * illumDecay * uWeight;
         illumDecay *= uDecay;
       }
@@ -135,6 +135,72 @@ const MotionBlurShader = {
   `,
 };
 
+const ColorGradeShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uShadowTint: { value: new THREE.Color(0x0c1626) },
+    uHighlightTint: { value: new THREE.Color(0xffe6cc) },
+    uGradeStrength: { value: 0.22 },
+    uContrast: { value: 1.07 },
+    uSaturation: { value: 1.1 },
+    uDofAmount: { value: 0.0 },
+    uExposureTrim: { value: 1.0 },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform vec3 uShadowTint;
+    uniform vec3 uHighlightTint;
+    uniform float uGradeStrength;
+    uniform float uContrast;
+    uniform float uSaturation;
+    uniform float uDofAmount;
+    uniform float uExposureTrim;
+
+    varying vec2 vUv;
+
+    void main() {
+      vec3 col = texture2D(tDiffuse, vUv).rgb;
+
+      // Photo Mode radial aperture depth-of-field soften
+      if (uDofAmount > 0.01) {
+        float dist = length(vUv - vec2(0.5, 0.5));
+        float blurR = smoothstep(0.18, 0.68, dist) * uDofAmount * 0.008;
+        if (blurR > 0.0005) {
+          vec3 b = vec3(0.0);
+          b += texture2D(tDiffuse, vUv + vec2( blurR,  0.0)).rgb;
+          b += texture2D(tDiffuse, vUv + vec2(-blurR,  0.0)).rgb;
+          b += texture2D(tDiffuse, vUv + vec2( 0.0,  blurR)).rgb;
+          b += texture2D(tDiffuse, vUv + vec2( 0.0, -blurR)).rgb;
+          b += texture2D(tDiffuse, vUv + vec2( blurR * 0.7,  blurR * 0.7)).rgb;
+          b += texture2D(tDiffuse, vUv + vec2(-blurR * 0.7, -blurR * 0.7)).rgb;
+          col = mix(col, b / 6.0, smoothstep(0.16, 0.65, dist) * 0.85);
+        }
+      }
+
+      col *= uExposureTrim;
+
+      // Subtle cinema contrast & saturation
+      float lum = dot(col, vec3(0.299, 0.587, 0.114));
+      col = mix(vec3(lum), col, uSaturation);
+      col = (col - 0.18) * uContrast + 0.18;
+      col = max(col, vec3(0.0));
+
+      // Split-tone cinematic LUT approximation (cool shadows, warm golden/cyan highlights)
+      vec3 graded = mix(col * (0.85 + uShadowTint * 1.4), col * (0.86 + uHighlightTint * 0.28), smoothstep(0.12, 0.82, lum));
+      col = mix(col, graded, uGradeStrength);
+
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `,
+};
+
 export class PostFXPipeline {
   constructor(renderer, scene, camera) {
     this.renderer = renderer;
@@ -179,8 +245,15 @@ export class PostFXPipeline {
     this.motionBlurPass = new ShaderPass(MotionBlurShader);
     this.composer.addPass(this.motionBlurPass);
 
+    // Per-scene Cinematic Color Grade & Photo Mode DOF pass
+    this.gradePass = new ShaderPass(ColorGradeShader);
+    this.composer.addPass(this.gradePass);
+
     // Tone Mapping & sRGB Output pass
     this.composer.addPass(new OutputPass());
+
+    this._photoExposure = 1.0;
+    this._adaptedExposure = 1.0;
 
     this._sunWorldPos = new THREE.Vector3();
     this._camFwd = new THREE.Vector3();
@@ -191,13 +264,40 @@ export class PostFXPipeline {
 
   applyTimePreset(preset) {
     // High selective HDR threshold so ONLY glowing neon/lights/headlights bloom — never sky, fog, or car paint!
-    this._baseBloomStrength = preset.ambientNight ? 0.34 : preset.id === 'golden' ? 0.22 : 0.18;
-    this.bloomPass.threshold = preset.ambientNight ? 1.18 : preset.id === 'golden' ? 1.15 : 1.18;
-    this.bloomPass.radius = preset.ambientNight ? 0.42 : 0.34;
+    this._baseBloomStrength = preset.ambientNight ? 0.24 : preset.id === 'golden' ? 0.08 : 0.07;
+    this.bloomPass.threshold = preset.ambientNight ? 1.32 : 1.88;
+    this.bloomPass.radius = preset.ambientNight ? 0.34 : 0.22;
     this.bloomPass.strength = this.features.bloom ? this._baseBloomStrength : 0.0;
 
-    this._baseGodRayStrength = preset.ambientNight ? 0.05 : preset.id === 'golden' ? 0.22 : 0.16;
+    this._baseGodRayStrength = preset.ambientNight ? 0.04 : preset.id === 'golden' ? 0.16 : 0.12;
     this.godRaysPass.uniforms.uSunColor.value.setHex(preset.sunColor);
+
+    // Per-scene split-tone color grade calibration
+    if (this.gradePass) {
+      if (preset.ambientNight) {
+        this.gradePass.uniforms.uShadowTint.value.setHex(0x0a1c36);
+        this.gradePass.uniforms.uHighlightTint.value.setHex(0xbbe0ff);
+        this.gradePass.uniforms.uGradeStrength.value = 0.28;
+        this.gradePass.uniforms.uContrast.value = 1.1;
+      } else if (preset.id === 'golden') {
+        this.gradePass.uniforms.uShadowTint.value.setHex(0x162030);
+        this.gradePass.uniforms.uHighlightTint.value.setHex(0xffd2a1);
+        this.gradePass.uniforms.uGradeStrength.value = 0.24;
+        this.gradePass.uniforms.uContrast.value = 1.06;
+      } else {
+        this.gradePass.uniforms.uShadowTint.value.setHex(0x1a2634);
+        this.gradePass.uniforms.uHighlightTint.value.setHex(0xf8fbff);
+        this.gradePass.uniforms.uGradeStrength.value = 0.14;
+        this.gradePass.uniforms.uContrast.value = 1.04;
+      }
+    }
+  }
+
+  setPhotoOverrides(dof = 0, exposure = 1.0) {
+    this._photoExposure = exposure;
+    if (this.gradePass) {
+      this.gradePass.uniforms.uDofAmount.value = dof;
+    }
   }
 
   setFeature(name, on) {
@@ -242,6 +342,13 @@ export class PostFXPipeline {
       this.motionBlurPass.uniforms.uStrength.value *= 0.85;
       this.motionBlurPass.uniforms.uChroma.value *= 0.85;
     }
+
+    // 3. Smooth adaptive auto-exposure (adapts gently between dark night/tunnel & bright sunlit scenes)
+    if (this.gradePass) {
+      const targetExp = this._photoExposure * (isRacing ? (speedKmh > 220 ? 1.03 : 1.0) : 1.0);
+      this._adaptedExposure += (targetExp - this._adaptedExposure) * 0.06;
+      this.gradePass.uniforms.uExposureTrim.value = this._adaptedExposure;
+    }
   }
 
   resize(w, h) {
@@ -250,6 +357,8 @@ export class PostFXPipeline {
   }
 
   render() {
+    this.renderer.info.autoReset = false;
+    this.renderer.info.reset();
     if (this.enabled && this.composer) {
       this.composer.render();
     } else {

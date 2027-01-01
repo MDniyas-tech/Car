@@ -28,6 +28,11 @@ export class EngineAudio {
     this.gravelGain = null;
     this.rainGain = null;
     this.cityGain = null;
+    this.reverbGain = null;
+    this.musicCalmGain = null;
+    this.musicTensionGain = null;
+    this.musicActionGain = null;
+    this.duckTimer = 0;
     this.curbTimer = 0;
   }
 
@@ -169,6 +174,49 @@ export class EngineAudio {
     citySrc.connect(cityFilter).connect(this.cityGain).connect(this.master);
     citySrc.start();
 
+    // Procedural Reverb Zone Convolver (for start/finish gantry & grandstand tunnel echo)
+    const revLen = Math.floor(this.ctx.sampleRate * 0.85);
+    const revBuf = this.ctx.createBuffer(2, revLen, this.ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const cd = revBuf.getChannelData(ch);
+      for (let i = 0; i < revLen; i++) {
+        cd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / revLen, 2.8);
+      }
+    }
+    const convolver = this.ctx.createConvolver();
+    convolver.buffer = revBuf;
+    this.reverbGain = this.ctx.createGain();
+    this.reverbGain.gain.value = 0.0;
+    this.engineFilter.connect(convolver).connect(this.reverbGain).connect(this.master);
+
+    // 3-Layer Adaptive Synthesized Music (calm pad -> tension bass -> action pulse)
+    this.musicCalmGain = this.ctx.createGain(); this.musicCalmGain.gain.value = 0.04;
+    this.musicTensionGain = this.ctx.createGain(); this.musicTensionGain.gain.value = 0.0;
+    this.musicActionGain = this.ctx.createGain(); this.musicActionGain.gain.value = 0.0;
+
+    const pad1 = this.ctx.createOscillator(); pad1.type = 'sine'; pad1.frequency.value = 110; // A2
+    const pad2 = this.ctx.createOscillator(); pad2.type = 'triangle'; pad2.frequency.value = 164.8; // E3
+    const padFilter = this.ctx.createBiquadFilter(); padFilter.type = 'lowpass'; padFilter.frequency.value = 420;
+    pad1.connect(padFilter); pad2.connect(padFilter);
+    padFilter.connect(this.musicCalmGain).connect(this.master);
+    pad1.start(); pad2.start();
+
+    const bassOsc = this.ctx.createOscillator(); bassOsc.type = 'sawtooth'; bassOsc.frequency.value = 55;
+    const bassFilter = this.ctx.createBiquadFilter(); bassFilter.type = 'lowpass'; bassFilter.frequency.value = 190;
+    const bassLfo = this.ctx.createOscillator(); bassLfo.frequency.value = 2.0;
+    const bassLfoG = this.ctx.createGain(); bassLfoG.gain.value = 90;
+    bassLfo.connect(bassLfoG).connect(bassFilter.frequency);
+    bassOsc.connect(bassFilter).connect(this.musicTensionGain).connect(this.master);
+    bassOsc.start(); bassLfo.start();
+
+    const arpOsc = this.ctx.createOscillator(); arpOsc.type = 'triangle'; arpOsc.frequency.value = 220;
+    const arpLfo = this.ctx.createOscillator(); arpLfo.type = 'square'; arpLfo.frequency.value = 4.0;
+    const arpG = this.ctx.createGain(); arpG.gain.value = 55;
+    arpLfo.connect(arpG).connect(arpOsc.frequency);
+    const arpFilter = this.ctx.createBiquadFilter(); arpFilter.type = 'bandpass'; arpFilter.frequency.value = 640;
+    arpOsc.connect(arpFilter).connect(this.musicActionGain).connect(this.master);
+    arpOsc.start(); arpLfo.start();
+
     this.initialized = true;
   }
 
@@ -248,6 +296,22 @@ export class EngineAudio {
       this.cityGain.gain.setTargetAtTime(0.055 * (state.trafficActive !== false ? 1 : 0), t, 0.2);
     }
 
+    // Tunnel / gantry acoustic reverb zone crossfade
+    if (this.reverbGain) {
+      this.reverbGain.gain.setTargetAtTime(state.inTunnel ? 0.36 : 0.04, t, 0.14);
+    }
+
+    // Adaptive 3-layer music crossfade with ducking under impacts/beeps
+    if (this.duckTimer > 0) this.duckTimer -= dt;
+    const duckMult = this.duckTimer > 0 ? 0.32 : 1.0;
+    if (this.musicCalmGain && this.musicTensionGain && this.musicActionGain) {
+      const racing = state.mode === 'racing';
+      const highSpeed = Math.max(0, Math.min(1, (speedKmh - 140) / 140));
+      this.musicCalmGain.gain.setTargetAtTime((racing ? 0.025 : 0.045) * duckMult, t, 0.35);
+      this.musicTensionGain.gain.setTargetAtTime((racing ? 0.055 : 0.0) * duckMult, t, 0.35);
+      this.musicActionGain.gain.setTargetAtTime((racing ? 0.045 * highSpeed : 0.0) * duckMult, t, 0.25);
+    }
+
     // Rumble strip thump
     if (state.surface === 'curb' && speedKmh > 18) {
       this.curbTimer -= dt;
@@ -292,6 +356,7 @@ export class EngineAudio {
 
   playImpact(strength = 0.6) {
     if (!this.initialized || this.muted || !this.noiseBuffer) return;
+    this.duckTimer = 0.65;
     const s = Math.max(0.15, Math.min(1, strength));
     const t = this.ctx.currentTime;
 
@@ -321,6 +386,7 @@ export class EngineAudio {
 
   playCountdownBeep(go = false) {
     if (!this.initialized || this.muted) return;
+    this.duckTimer = 0.55;
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();

@@ -77,7 +77,7 @@ export const TIME_PRESETS = {
     skyMid: 0x6280a6,
     skyHorizon: 0xf2ad6c,
     sunColor: 0xffcf94,
-    sunIntensity: 2.85,
+    sunIntensity: 2.35,
     sunElevation: 0.31,
     sunAzimuth: 0.72,
     hemiSky: 0x9ac0e8,
