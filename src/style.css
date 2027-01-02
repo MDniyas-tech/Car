@@ -1516,21 +1516,21 @@ body {
 .touch-left,
 .touch-right {
   display: flex;
-  gap: 12px;
+  gap: 16px;
   pointer-events: none;
 }
 
 .touch-right {
   flex-direction: column;
   align-items: flex-end;
-  gap: 10px;
+  gap: 20px;
 }
 
 .touch-row-top,
 .touch-row-bot {
   display: grid;
-  grid-template-columns: 78px 68px;
-  gap: 12px;
+  grid-template-columns: 108px 104px;
+  gap: 20px;
   align-items: end;
 }
 
@@ -1563,8 +1563,8 @@ body {
 
 .touch-pedals {
   align-items: flex-end;
-  gap: 14px;
-  perspective: 260px;
+  gap: 20px;
+  perspective: 280px;
 }
 
 .race-pedal {
@@ -1592,16 +1592,16 @@ body {
 }
 
 .gas-pedal {
-  width: 68px;
-  height: 112px;
-  border: 1.5px solid rgba(52, 211, 153, 0.72);
+  width: 104px;
+  height: 152px;
+  border: 1.5px solid rgba(52, 211, 153, 0.78);
   color: #a7f3d0;
 }
 
 .brk-pedal {
-  width: 78px;
-  height: 82px;
-  border: 1.5px solid rgba(248, 113, 113, 0.75);
+  width: 108px;
+  height: 114px;
+  border: 1.5px solid rgba(248, 113, 113, 0.8);
   color: #fecaca;
 }
 
@@ -1625,7 +1625,7 @@ body {
 
 .pedal-lbl {
   font-family: var(--font-display);
-  font-size: 0.66rem;
+  font-size: 0.82rem;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
@@ -1652,8 +1652,9 @@ body {
 
 .action-btn {
   width: 100%;
-  height: 44px;
-  font-size: 0.7rem;
+  height: 60px;
+  font-size: 0.92rem;
+  letter-spacing: 0.1em;
 }
 
 .drift-btn {
@@ -1787,10 +1788,17 @@ body {
   #circuit-seg .fx-chip { min-height: 28px; }
   .menu-cta-sticky { bottom: -9px; padding: 6px 0 6px; }
   .race-cta { padding: 9px 14px; font-size: 0.9rem; margin-top: 0; }
-  .touch-controls { bottom: max(8px, env(safe-area-inset-bottom, 8px)); }
-  .steer-btn { width: 70px; height: 70px; }
-  .gas-pedal { width: 66px; height: 98px; }
-  .brk-pedal { width: 74px; height: 72px; }
-  .touch-row-top, .touch-row-bot { grid-template-columns: 74px 66px; gap: 10px; }
-  .action-btn { height: 38px; font-size: 0.66rem; }
+  .touch-controls {
+    bottom: max(10px, env(safe-area-inset-bottom, 10px));
+    padding: 0 max(18px, env(safe-area-inset-right, 18px)) 0 max(18px, env(safe-area-inset-left, 18px));
+  }
+  .steer-btn { width: 76px; height: 76px; }
+  .touch-left { gap: 16px; }
+  .touch-right { gap: 16px; }
+  .touch-row-top, .touch-row-bot { grid-template-columns: 98px 96px; gap: 16px; }
+  .touch-pedals { gap: 16px; }
+  .gas-pedal { width: 96px; height: 138px; }
+  .brk-pedal { width: 98px; height: 104px; }
+  .pedal-lbl { font-size: 0.78rem; }
+  .action-btn { height: 54px; font-size: 0.86rem; }
 }
