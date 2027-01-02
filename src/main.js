@@ -412,14 +412,23 @@ class ApexGTGame {
     this.track.setNightMode(this._lastNightBool || false);
     const isDesert = circuit.biome === 'desert';
     this.atmosphere?.setDesertMode(isDesert);
-    if (this.city?.group) this.city.group.visible = !isDesert;
-    if (this.metropolis?.group) this.metropolis.group.visible = !isDesert;
+    // Rebuild city skyline, living metropolis & energy pylons cleanly around the new circuit so NO props ever sit on the road!
+    if (this.city) {
+      this.city.dispose?.();
+      this.city = new CityDistrict(this.scene, this.track);
+      this.city.group.visible = !isDesert;
+    }
+    if (this.metropolis) {
+      this.metropolis.dispose?.();
+      this.metropolis = new LivingMetropolis(this.scene, this.track);
+      this.metropolis.group.visible = !isDesert;
+    }
     if (this.traffic?.group) this.traffic.group.visible = !isDesert;
+    if (this.energyFX) {
+      this.energyFX.rebuildForTrack?.(this.track);
+    }
     this.applyTimePreset(this.selectedTime);
     this.hud.setupMinimap(this.track.getMinimapPoints(3), this.track.bounds, this.cars);
-    if (this.city) this.city.track = this.track;
-    if (this.metropolis) this.metropolis.track = this.track;
-    if (this.energyFX) this.energyFX.track = this.track;
     this.resetGrid();
     this.cameraRig.snapToCar(this.player);
   }

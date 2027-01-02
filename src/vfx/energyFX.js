@@ -43,6 +43,23 @@ export class EnergyFXSystem {
     this._buildFictionalRelayPylons();
   }
 
+  rebuildForTrack(track) {
+    this.track = track;
+    if (this.pylons) {
+      this.pylons.forEach((p) => {
+        this.group.remove(p.root);
+        p.root.traverse((o) => {
+          if (o.geometry) o.geometry.dispose();
+          if (o.material) {
+            if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose());
+            else o.material.dispose();
+          }
+        });
+      });
+    }
+    this._buildFictionalRelayPylons();
+  }
+
   _buildShockwaves() {
     this.shockwaves = [];
     this.maxWaves = 6;
@@ -249,10 +266,13 @@ export class EnergyFXSystem {
       const p = this.track.points[idx];
       const r = this.track.rights[idx];
       const side = i % 2 === 0 ? 1 : -1;
-      const dist = this.track.barrierOffset + 1.05;
+      const dist = this.track.barrierOffset + 1.45;
+      const px = p.x + r.x * side * dist;
+      const pz = p.z + r.z * side * dist;
+      if (this.track._nearestTrackInfo(px, pz, 3).dist < this.track.barrierOffset + 0.9) return;
 
       const root = new THREE.Group();
-      root.position.set(p.x + r.x * side * dist, p.y + 0.05, p.z + r.z * side * dist);
+      root.position.set(px, p.y + 0.05, pz);
       root.rotation.y = Math.atan2(this.track.tangents[idx].x, this.track.tangents[idx].z);
 
       // Unique material per pylon so procedural scorch/crack damage transitions smoothly independently!

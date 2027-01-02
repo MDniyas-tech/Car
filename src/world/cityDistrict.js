@@ -43,6 +43,17 @@ export class CityDistrict {
     this._buildCityDecorations();
   }
 
+  dispose() {
+    this.rootScene.remove(this.group);
+    this.group.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) {
+        if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose());
+        else o.material.dispose();
+      }
+    });
+  }
+
   _groundYAt(x, z) {
     const info = this.track._nearestTrackInfo(x, z, 3);
     const hills =

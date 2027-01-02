@@ -37,6 +37,22 @@ export class LivingMetropolis {
     this._buildRooftopSteamPlumes();
   }
 
+  _isClearOfTrack(x, z, minClear = 24) {
+    if (!this.track) return true;
+    return this.track._nearestTrackInfo(x, z, 3).dist >= this.track.barrierOffset + minClear;
+  }
+
+  dispose() {
+    this.scene.remove(this.group);
+    this.group.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) {
+        if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose());
+        else o.material.dispose();
+      }
+    });
+  }
+
   _groundY(x, z) {
     const info = this.track._nearestTrackInfo(x, z, 3);
     const hills =
@@ -104,7 +120,7 @@ export class LivingMetropolis {
     const bridgeLed = new THREE.Mesh(new THREE.BoxGeometry(14.6, 0.9, 42.6), cyanGlow);
     bridgeLed.position.set(0, 92.5, 0);
     finGroup.add(bridgeLed);
-    this.group.add(finGroup);
+    if (this._isClearOfTrack(fx, fz, 34)) this.group.add(finGroup);
 
     // 2. AERO TECH QUARTER — Sculpted Cylindrical Corporate Dome & Needle Spire (East)
     const tx = 360;
@@ -129,7 +145,7 @@ export class LivingMetropolis {
     const needle = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 1.8, 38, 8), steelMat);
     needle.position.y = 128;
     techGroup.add(needle);
-    this.group.add(techGroup);
+    if (this._isClearOfTrack(tx, tz, 34)) this.group.add(techGroup);
 
     // 3. Rooftop Helipad Landmark on Podium near South-West Hospitality Strip
     const hx = -238;
@@ -147,7 +163,7 @@ export class LivingMetropolis {
     padRing.rotation.x = Math.PI / 2;
     padRing.position.y = 57.3;
     heliTower.add(padRing);
-    this.group.add(heliTower);
+    if (this._isClearOfTrack(hx, hz, 34)) this.group.add(heliTower);
   }
 
   _buildNeonBillboards() {
@@ -161,6 +177,7 @@ export class LivingMetropolis {
     ];
 
     specs.forEach((s) => {
+      if (!this._isClearOfTrack(s.x, s.z, 22)) return;
       const baseY = this._groundY(s.x, s.z);
       const tex = createDigitalBoardTexture(s.lines, s.accent);
       const mat = new THREE.MeshStandardMaterial({
@@ -226,14 +243,17 @@ export class LivingMetropolis {
     // Support pylons spaced evenly around skyway
     const pylonGeo = new THREE.CylinderGeometry(1.1, 1.5, 42, 6);
     const pylonInst = new THREE.InstancedMesh(pylonGeo, deckMat, 24);
+    let pCount = 0;
     for (let i = 0; i < 24; i++) {
       const p = this.skywayCurve.getPointAt(i / 24);
+      if (!this._isClearOfTrack(p.x, p.z, 20)) continue;
       this.dummy.position.set(p.x, p.y - 21, p.z);
       this.dummy.rotation.set(0, 0, 0);
       this.dummy.scale.set(1, 1, 1);
       this.dummy.updateMatrix();
-      pylonInst.setMatrixAt(i, this.dummy.matrix);
+      pylonInst.setMatrixAt(pCount++, this.dummy.matrix);
     }
+    pylonInst.count = pCount;
     pylonInst.instanceMatrix.needsUpdate = true;
     this.group.add(pylonInst);
 

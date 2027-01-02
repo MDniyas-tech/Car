@@ -719,15 +719,28 @@ export class RaceTrack {
     terrain.receiveShadow = true;
     this.scene.add(terrain);
 
-    // Real-time Planar Mirror Lake / Desert Oasis waterhole reflector (optimized 256px)
-    this.lakeReflector = createLakeReflector(this.isDesert ? 96 : 118, {
-      textureWidth: 256,
-      textureHeight: 256,
-      color: this.isDesert ? 0x6b7c54 : 0xa2c6e6,
-    });
-    this.lakeReflector.position.set(42, -1.65, 15);
-    this.waterMesh = this.lakeReflector;
-    this.scene.add(this.lakeReflector);
+    // Real-time Planar Mirror Lake / Desert Oasis waterhole reflector (only placed if clear of active circuit!)
+    let minTrackToLake = Infinity;
+    for (let i = 0; i < this.samples; i++) {
+      const p = this.points[i];
+      const ed = Math.hypot((p.x - 42) * 1.15, (p.z - 15) * 0.9);
+      if (ed < minTrackToLake) minTrackToLake = ed;
+    }
+    const maxSafeR = minTrackToLake - this.barrierOffset - 22;
+    const baseLakeR = this.isDesert ? 96 : 118;
+    if (maxSafeR >= 36) {
+      this.lakeReflector = createLakeReflector(Math.min(baseLakeR, maxSafeR), {
+        textureWidth: 256,
+        textureHeight: 256,
+        color: this.isDesert ? 0x6b7c54 : 0xa2c6e6,
+      });
+      this.lakeReflector.position.set(42, -1.65, 15);
+      this.waterMesh = this.lakeReflector;
+      this.scene.add(this.lakeReflector);
+    } else {
+      this.lakeReflector = null;
+      this.waterMesh = null;
+    }
   }
 
   _buildDesertMesas() {
@@ -838,6 +851,7 @@ export class RaceTrack {
       const rad = 52 + rand() * 34;
       const px = 42 + Math.cos(ang) * rad / 1.15;
       const pz = 15 + Math.sin(ang) * rad / 0.9;
+      if (this._nearestTrackInfo(px, pz, 3).dist < this.barrierOffset + 18) continue;
       const h = 7.5 + rand() * 5.2;
       const lean = (rand() - 0.5) * 0.18;
       const pGroup = new THREE.Group();
@@ -883,7 +897,7 @@ export class RaceTrack {
       const z = (rand() - 0.5) * 900;
       if (Math.hypot((x - 42) * 1.15, (z - 15) * 0.9) < 98) continue;
       const info = this._nearestTrackInfo(x, z, 3);
-      if (info.dist < this.barrierOffset + 15) continue;
+      if (info.dist < this.barrierOffset + 18) continue;
       const y = groundYAt(x, z, info);
       if (y < -0.2) continue;
 
@@ -932,7 +946,7 @@ export class RaceTrack {
       const z = (rand() - 0.5) * 920;
       if (Math.hypot((x - 42) * 1.15, (z - 15) * 0.9) < 88) continue;
       const info = this._nearestTrackInfo(x, z, 3);
-      if (info.dist < this.barrierOffset + 10) continue;
+      if (info.dist < this.barrierOffset + 14) continue;
       const y = groundYAt(x, z, info);
       if (y < -1.0) continue;
       const sc = 0.65 + rand() * 2.2;
@@ -955,6 +969,7 @@ export class RaceTrack {
       [-1, 1].forEach((side) => {
         const fx = p.x + r.x * side * (this.barrierOffset + 1.8);
         const fz = p.z + r.z * side * (this.barrierOffset + 1.8);
+        if (this._nearestTrackInfo(fx, fz, 3).dist < this.barrierOffset + 1.2) return;
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 4.2, 6), poleMat);
         pole.position.set(fx, p.y + 2.0, fz);
         this.scene.add(pole);
@@ -1194,7 +1209,7 @@ export class RaceTrack {
       if (Math.hypot((x - 42) * 1.15, (z - 15) * 0.9) < 118) continue;
 
       const info = this._nearestTrackInfo(x, z, 3);
-      if (info.dist < this.barrierOffset + 13) continue;
+      if (info.dist < this.barrierOffset + 18) continue;
 
       // Keep clear of grandstand, pit area & downtown city avenue grid
       if (x < -110 && x > -235 && Math.abs(z) < 88) continue;
@@ -1268,6 +1283,7 @@ export class RaceTrack {
       const side = (i / lightStep) % 2 === 0 ? 1 : -1;
       const gx = p.x + r.x * side * (this.barrierOffset + 1.8);
       const gz = p.z + r.z * side * (this.barrierOffset + 1.8);
+      if (this._nearestTrackInfo(gx, gz, 3).dist < this.barrierOffset + 1.2) continue;
 
       const group = new THREE.Group();
       group.position.set(gx, p.y, gz);
