@@ -607,6 +607,59 @@ body {
   }
 }
 
+/* Bold live race position badge pinned cleanly in top-right corner during racing! */
+.pos-corner {
+  display: none;
+  position: fixed;
+  top: max(46px, calc(env(safe-area-inset-top, 10px) + 36px));
+  right: max(12px, env(safe-area-inset-right, 12px));
+  align-items: baseline;
+  gap: 2px;
+  padding: 6px 14px 4px;
+  border-radius: 12px;
+  background: rgba(9, 13, 20, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(8px);
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+  z-index: 9;
+}
+
+.race-hud.clean-view .pos-corner {
+  display: flex;
+}
+
+.pos-corner .pc-p {
+  font-size: 1.55rem;
+  color: var(--accent);
+}
+
+.pos-corner .pc-num {
+  font-size: 3.1rem;
+  color: #f8fafc;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
+}
+
+.pos-corner .pc-tot {
+  font-size: 0.95rem;
+  color: rgba(248, 250, 252, 0.62);
+  margin-left: 2px;
+}
+
+@media (max-width: 900px), (max-height: 560px) {
+  .pos-corner {
+    top: max(40px, calc(env(safe-area-inset-top, 8px) + 32px));
+    padding: 4px 10px 3px;
+  }
+  .pos-corner .pc-p { font-size: 1.15rem; }
+  .pos-corner .pc-num { font-size: 2.2rem; }
+  .pos-corner .pc-tot { font-size: 0.78rem; }
+}
+
 .race-hud.clean-view .quick-actions {
   opacity: 0.48;
   gap: 6px;

@@ -199,6 +199,10 @@ export class RaceHUD {
           </div>
         </div>
 
+        <div class="pos-corner" id="pos-corner" aria-label="Race Position">
+          <span class="pc-p">P</span><span class="pc-num" id="pc-num">4</span><span class="pc-tot">/ 6</span>
+        </div>
+
         <div class="banner-toast" id="banner-toast">GO!</div>
         <div class="wrong-way" id="wrong-way">&#9888; WRONG WAY</div>
         <div class="slipstream-tag" id="slipstream-tag">SLIPSTREAM</div>
@@ -378,6 +382,7 @@ export class RaceHUD {
     this.elRaceHud = q('race-hud');
     this.elPaintName = q('paint-name');
     this.elPos = q('hud-pos');
+    this.elPcNum = q('pc-num');
     this.elLap = q('hud-lap');
     this.elLapsTotal = q('hud-laps-total');
     this.elTime = q('hud-time');
@@ -793,6 +798,7 @@ export class RaceHUD {
     }
 
     this.elPos.textContent = String(position);
+    if (this.elPcNum) this.elPcNum.textContent = String(position);
     this.elLap.textContent = String(Math.max(1, Math.min(totalLaps, player.lap || 1)));
     this.elLapsTotal.textContent = String(totalLaps);
     this.elTime.textContent = formatTime(player.currentLapTime);
