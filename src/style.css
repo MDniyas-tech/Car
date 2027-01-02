@@ -572,7 +572,7 @@ body {
   display: none !important;
 }
 
-.race-hud.clean-view .hud-top-right > :not(.quick-actions),
+.race-hud.clean-view .hud-top-right > :not(.quick-actions):not(.minimap-wrap),
 .race-hud.clean-view .quick-actions > :not(#btn-pause):not(#btn-hud-toggle) {
   display: none !important;
 }
@@ -580,6 +580,29 @@ body {
 .race-hud.clean-view .hud-top-right {
   top: max(10px, env(safe-area-inset-top, 10px));
   right: max(10px, env(safe-area-inset-right, 10px));
+}
+
+/* Keep a sleek circular minimap visible in top-left during racing on both browser & phone */
+.race-hud.clean-view .minimap-wrap {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top, 10px));
+  left: max(10px, env(safe-area-inset-left, 10px));
+  width: 118px;
+  height: 118px;
+  padding: 8px;
+  border-radius: 50%;
+  background: rgba(9, 13, 20, 0.62);
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  backdrop-filter: blur(8px);
+  z-index: 8;
+}
+
+@media (max-width: 900px), (max-height: 560px) {
+  .race-hud.clean-view .minimap-wrap {
+    width: 84px;
+    height: 84px;
+    padding: 6px;
+  }
 }
 
 .race-hud.clean-view .quick-actions {
