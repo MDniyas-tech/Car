@@ -106,19 +106,32 @@ export class RaceHUD {
     const mwLabelsSvg = mwLabels.join('');
 
     this.root.innerHTML = `
-      <!-- Loading Overlay -->
+      <!-- Studio Monkey Racing Logo Intro / Loading Overlay -->
       <div class="loading-overlay" id="loading-overlay">
-        <div class="loading-brand">APEX GT</div>
-        <div class="loading-bar-wrap"><div class="loading-bar"></div></div>
-        <div class="loading-text">Generating PBR Circuit &amp; Shaders</div>
+        <div class="logo-stage">
+          <div class="logo-emblem-wrap">
+            <img class="logo-monkey-img" src="/logo-monkey.jpg" alt="APEX GT Monkey Racing Logo" />
+            <div class="logo-sheen" aria-hidden="true"></div>
+          </div>
+          <div class="loading-eyebrow">Monkey Motorsport</div>
+          <div class="loading-brand">APEX GT</div>
+          <div class="loading-bar-wrap"><div class="loading-bar"></div></div>
+          <div class="loading-text">Starting Engines &amp; Shaders</div>
+          <div class="logo-sound-hint" id="logo-sound-hint">Tap anywhere for intro sound</div>
+        </div>
       </div>
 
       <!-- Garage / Start Menu -->
       <div class="menu-screen" id="menu-screen">
         <div class="menu-top">
           <div class="brand-lockup">
-            <div class="brand-eyebrow">WebGL2 Motorsport Simulator</div>
-            <div class="brand-title">APEX <span>GT</span></div>
+            <div class="brand-lockup-row">
+              <img class="brand-monkey-badge" src="/logo-monkey.jpg" alt="Monkey Racing Emblem" />
+              <div>
+                <div class="brand-eyebrow">Monkey Motorsport</div>
+                <div class="brand-title">APEX <span>GT</span></div>
+              </div>
+            </div>
             <div class="brand-subtitle">Full-Grid GT3 Racing &bull; Real-Time Reflections &bull; Dynamic Lighting</div>
           </div>
           <div class="circuit-badge">
@@ -964,6 +977,22 @@ export class RaceHUD {
 
   hideLoading() {
     this.elLoading.classList.add('hidden');
+  }
+
+  hideSoundHint() {
+    const h = this.root.querySelector('#logo-sound-hint');
+    if (h) h.classList.add('muted-hide');
+  }
+
+  playLogoIntroAndHide() {
+    if (!this.elLoading) return;
+    this.elLoading.classList.remove('hidden');
+    // Force reflow so fade-in -> sheen -> fade-out animation starts cleanly every load
+    void this.elLoading.offsetWidth;
+    this.elLoading.classList.add('intro-play');
+    setTimeout(() => {
+      this.elLoading.classList.add('hidden');
+    }, 2650);
   }
 
   setupMinimap(points, bounds, cars) {

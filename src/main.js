@@ -78,12 +78,28 @@ class ApexGTGame {
     this.resetGrid();
     this.cameraRig.snapToCar(this.player);
 
-    // Hide loading screen gently after first frame renders
+    // Play cinematic Monkey Racing logo fade-in / sheen / fade-out intro with sound effects!
     requestAnimationFrame(() => {
       this._renderFrame();
-      this.hud.hideLoading();
       this.lastFrameTime = performance.now();
       this._loop(this.lastFrameTime);
+      const tryIntroAudio = () => {
+        if (this._logoAudioPlayed) return;
+        const ok = this.audio.playLogoIntro?.();
+        if (ok) {
+          this._logoAudioPlayed = true;
+          this.hud.hideSoundHint?.();
+        }
+      };
+      tryIntroAudio();
+      const unlockOnGesture = () => {
+        tryIntroAudio();
+        window.removeEventListener('pointerdown', unlockOnGesture);
+        window.removeEventListener('keydown', unlockOnGesture);
+      };
+      window.addEventListener('pointerdown', unlockOnGesture, { once: true });
+      window.addEventListener('keydown', unlockOnGesture, { once: true });
+      this.hud.playLogoIntroAndHide();
     });
   }
 

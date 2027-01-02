@@ -770,4 +770,78 @@ export class EngineAudio {
       osc.stop(t + 0.4);
     });
   }
+
+  /**
+   * Cinematic mobile-game studio logo intro sound:
+   * deep bass drop -> rising turbo swoosh -> gleaming metallic chord -> soft exit whoosh.
+   */
+  playLogoIntro() {
+    if (!this.initialized) this.unlock();
+    if (!this.initialized || !this.ctx || this.muted || !this.noiseBuffer) return false;
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    const t = this.ctx.currentTime;
+
+    // 1. Deep cinematic bass hit right as the monkey emblem appears
+    const bass = this.ctx.createOscillator();
+    const bg = this.ctx.createGain();
+    bass.type = 'sine';
+    bass.frequency.setValueAtTime(128, t);
+    bass.frequency.exponentialRampToValueAtTime(36, t + 0.65);
+    bg.gain.setValueAtTime(0.001, t);
+    bg.gain.linearRampToValueAtTime(0.55, t + 0.04);
+    bg.gain.exponentialRampToValueAtTime(0.001, t + 0.95);
+    bass.connect(bg).connect(this.bus);
+    bass.start(t);
+    bass.stop(t + 1.0);
+
+    // 2. Rising turbo-engine swoosh sweeping into lock-in
+    const sw = this.ctx.createBufferSource();
+    sw.buffer = this.noiseBuffer;
+    const swf = this.ctx.createBiquadFilter();
+    swf.type = 'bandpass';
+    swf.frequency.setValueAtTime(260, t);
+    swf.frequency.exponentialRampToValueAtTime(2600, t + 0.72);
+    swf.frequency.exponentialRampToValueAtTime(480, t + 1.4);
+    swf.Q.value = 1.4;
+    const swg = this.ctx.createGain();
+    swg.gain.setValueAtTime(0.001, t);
+    swg.gain.linearRampToValueAtTime(0.28, t + 0.55);
+    swg.gain.exponentialRampToValueAtTime(0.001, t + 1.45);
+    sw.connect(swf).connect(swg).connect(this.bus);
+    sw.start(t);
+    sw.stop(t + 1.5);
+
+    // 3. Gleaming metallic motorsport chord chime as emblem shines
+    [220.0, 329.63, 440.0, 659.25].forEach((freq, i) => {
+      const osc = this.ctx.createOscillator();
+      const cg = this.ctx.createGain();
+      osc.type = i < 2 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, t + 0.32 + i * 0.04);
+      cg.gain.setValueAtTime(0.001, t + 0.32 + i * 0.04);
+      cg.gain.linearRampToValueAtTime(i < 2 ? 0.14 : 0.1, t + 0.42 + i * 0.04);
+      cg.gain.exponentialRampToValueAtTime(0.001, t + 1.75);
+      osc.connect(cg).connect(this.bus);
+      osc.start(t + 0.32 + i * 0.04);
+      osc.stop(t + 1.8);
+    });
+
+    // 4. Soft descending fade-out air whoosh transitioning into the garage
+    const out = this.ctx.createBufferSource();
+    out.buffer = this.noiseBuffer;
+    const outf = this.ctx.createBiquadFilter();
+    outf.type = 'lowpass';
+    outf.frequency.setValueAtTime(1900, t + 1.9);
+    outf.frequency.exponentialRampToValueAtTime(220, t + 2.75);
+    const outg = this.ctx.createGain();
+    outg.gain.setValueAtTime(0.001, t + 1.9);
+    outg.gain.linearRampToValueAtTime(0.24, t + 2.08);
+    outg.gain.exponentialRampToValueAtTime(0.001, t + 2.8);
+    out.connect(outf).connect(outg).connect(this.bus);
+    out.start(t + 1.9);
+    out.stop(t + 2.85);
+
+    return this.ctx.state === 'running';
+  }
 }
