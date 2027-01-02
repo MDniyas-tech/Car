@@ -279,6 +279,7 @@ export class RaceHUD {
               <button class="fx-chip active" data-p-fx="bloom">Neon Bloom</button>
               <button class="fx-chip active" data-p-fx="godRays">God Rays</button>
               <button class="fx-chip active" data-p-fx="motionBlur">Motion Blur</button>
+              <button class="fx-chip active" data-p-fx="ao">Ambient AO</button>
               <button class="fx-chip active" data-p-fx="energyFX">Energy FX</button>
               <button class="fx-chip active" data-p-fx="cityLife">Living City</button>
             </div>
@@ -293,6 +294,15 @@ export class RaceHUD {
             <div class="setting-row">
               <span>Auto Day-Night Cycle</span>
               <button class="fx-chip active" id="opt-auto-cycle" style="width:90px;">ON</button>
+            </div>
+            <div class="setting-row">
+              <span>Color Grade</span>
+              <div class="fx-chip-row" style="width:225px;grid-template-columns:repeat(4,1fr);" id="opt-grade">
+                <button class="fx-chip active" data-cg="cinema">Cinema</button>
+                <button class="fx-chip" data-cg="vivid">Vivid</button>
+                <button class="fx-chip" data-cg="desert">Warm</button>
+                <button class="fx-chip" data-cg="noir">Noir</button>
+              </div>
             </div>
             <div class="setting-row">
               <span>Traffic Density</span>
@@ -594,6 +604,12 @@ export class RaceHUD {
         this.cb.onVolumeChange?.(parseFloat(optVol.value) / 100);
       });
     }
+    this.root.querySelectorAll('#opt-grade [data-cg]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.root.querySelectorAll('#opt-grade [data-cg]').forEach((b) => b.classList.toggle('active', b === btn));
+        this.cb.onColorGrade?.(btn.dataset.cg);
+      });
+    });
     this.root.querySelectorAll('#opt-traffic [data-td]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.root.querySelectorAll('#opt-traffic [data-td]').forEach((b) => b.classList.toggle('active', b === btn));

@@ -54,6 +54,10 @@ export class RaceTrack {
     this.waterMesh = null;
     this.roadReflector = null;
     this.lakeReflector = null;
+    this.sssUniforms = {
+      uSssSunDir: { value: new THREE.Vector3(0.6, 0.3, 0.7).normalize() },
+      uSssStrength: { value: 0.65 },
+    };
 
     this._buildSpline();
     this._buildRoad();
@@ -185,6 +189,39 @@ export class RaceTrack {
     return geo;
   }
 
+  _applyProceduralSurfaceNoise(mat, scale = 0.045, strength = 0.14) {
+    // Breaks up texture tiling across asphalt, mud & terrain using world-space value/fBm noise
+    mat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vNoiseWorldPos;')
+        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvNoiseWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+           varying vec3 vNoiseWorldPos;
+           float pnHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+           float pnVal(vec2 p) {
+             vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+             return mix(mix(pnHash(i), pnHash(i + vec2(1.0, 0.0)), f.x),
+                        mix(pnHash(i + vec2(0.0, 1.0)), pnHash(i + vec2(1.0, 1.0)), f.x), f.y);
+           }
+           float pnFbm(vec2 p) {
+             return pnVal(p) * 0.55 + pnVal(p * 2.13 + vec2(17.1, 9.3)) * 0.30 + pnVal(p * 4.41 + vec2(3.7, 21.5)) * 0.15;
+           }`
+        )
+        .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+           float macroN = pnFbm(vNoiseWorldPos.xz * ${scale.toFixed(4)});
+           float gritN = pnVal(vNoiseWorldPos.xz * ${(scale * 9.5).toFixed(4)});
+           diffuseColor.rgb *= (1.0 + (macroN - 0.5) * ${(strength * 1.4).toFixed(3)} + (gritN - 0.5) * ${(strength * 0.45).toFixed(3)});`
+        );
+    };
+    mat.customProgramCacheKey = () => `proc-noise-${scale}-${strength}`;
+    return mat;
+  }
+
   _buildRoad() {
     const texSet = this.isDesert
       ? createDesertMudTextures()
@@ -192,14 +229,18 @@ export class RaceTrack {
       ? createMudTextures()
       : createAsphaltTextures();
     const roadGeo = this._buildRibbonGeometry(-this.roadHalfWidth, this.roadHalfWidth, 0.08, 0.048);
-    const roadMat = new THREE.MeshStandardMaterial({
-      map: texSet.map,
-      roughnessMap: texSet.roughnessMap,
-      bumpMap: texSet.bumpMap,
-      bumpScale: this.isDesert ? 0.22 : this.isMud ? 0.16 : 0.045,
-      roughness: this.isDesert ? 0.72 : this.isMud ? 0.76 : 0.88,
-      metalness: this.isDesert ? 0.06 : this.isMud ? 0.08 : 0.06,
-    });
+    const roadMat = this._applyProceduralSurfaceNoise(
+      new THREE.MeshStandardMaterial({
+        map: texSet.map,
+        roughnessMap: texSet.roughnessMap,
+        bumpMap: texSet.bumpMap,
+        bumpScale: this.isDesert ? 0.22 : this.isMud ? 0.16 : 0.045,
+        roughness: this.isDesert ? 0.72 : this.isMud ? 0.76 : 0.88,
+        metalness: this.isDesert ? 0.06 : this.isMud ? 0.08 : 0.06,
+      }),
+      0.055,
+      this.isMud ? 0.22 : 0.14
+    );
     const roadMesh = new THREE.Mesh(roadGeo, roadMat);
     roadMesh.receiveShadow = true;
     this.scene.add(roadMesh);
@@ -662,13 +703,18 @@ export class RaceTrack {
     }
 
     geo.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({
-      map: terrainTex.map,
-      bumpMap: terrainTex.bumpMap,
-      bumpScale: this.isDesert ? 0.38 : 0.25,
-      roughness: this.isDesert ? 0.92 : 0.94,
-      metalness: 0.0,
-    });
+    const mat = this._applyProceduralSurfaceNoise(
+      new THREE.MeshStandardMaterial({
+        map: terrainTex.map,
+        bumpMap: terrainTex.bumpMap,
+        roughnessMap: terrainTex.roughnessMap || null,
+        bumpScale: this.isDesert ? 0.38 : 0.25,
+        roughness: this.isDesert ? 0.98 : 0.94,
+        metalness: 0.0,
+      }),
+      this.isDesert ? 0.022 : 0.028,
+      this.isDesert ? 0.22 : 0.18
+    );
     const terrain = new THREE.Mesh(geo, mat);
     terrain.receiveShadow = true;
     this.scene.add(terrain);
@@ -738,6 +784,35 @@ export class RaceTrack {
     }
   }
 
+  _applyFoliageSSS(mat, sssColorHex = 0xa8d968, power = 3.0, gain = 0.52) {
+    // Lightweight single-pass subsurface scattering (backlit sun transmission lobe)
+    const sssColor = new THREE.Color(sssColorHex);
+    const shared = this.sssUniforms;
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uSssSunDir = shared.uSssSunDir;
+      shader.uniforms.uSssStrength = shared.uSssStrength;
+      shader.uniforms.uSssColor = { value: sssColor };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vSssWorldPos;')
+        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSssWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nuniform vec3 uSssSunDir;\nuniform float uSssStrength;\nuniform vec3 uSssColor;\nvarying vec3 vSssWorldPos;'
+        )
+        .replace(
+          '#include <dithering_fragment>',
+          `vec3 sssView = normalize(cameraPosition - vSssWorldPos);
+           float backLit = pow(clamp(dot(sssView, -normalize(uSssSunDir)), 0.0, 1.0), ${power.toFixed(1)});
+           float wrap = 0.18 + 0.82 * backLit;
+           gl_FragColor.rgb += diffuseColor.rgb * uSssColor * wrap * ${gain.toFixed(2)} * uSssStrength;
+           #include <dithering_fragment>`
+        );
+    };
+    mat.customProgramCacheKey = () => `foliage-sss-${sssColorHex}-${power}-${gain}`;
+    return mat;
+  }
+
   _buildDesertFlora() {
     // Authentic Sahara / Baja desert props: Oasis Date Palms, Saguaro Cacti, Red-Rock Boulders & Rally Flags
     const rand = mulberry32(55210);
@@ -752,7 +827,12 @@ export class RaceTrack {
 
     // 1. Oasis Date Palms clustered around the east-central mud waterhole
     const palmTrunkMat = new THREE.MeshStandardMaterial({ color: 0x7c5a3c, roughness: 0.96 });
-    const palmLeafMat = new THREE.MeshStandardMaterial({ color: 0x4b6e37, roughness: 0.85, side: THREE.DoubleSide });
+    const palmLeafMat = this._applyFoliageSSS(
+      new THREE.MeshStandardMaterial({ color: 0x4b6e37, roughness: 0.82, side: THREE.DoubleSide }),
+      0xb8df62,
+      2.6,
+      0.58
+    );
     for (let i = 0; i < 28; i++) {
       const ang = (i / 28) * Math.PI * 2 + (rand() - 0.5) * 0.28;
       const rad = 52 + rand() * 34;
@@ -779,7 +859,12 @@ export class RaceTrack {
     }
 
     // 2. Instanced Saguaro Cacti scattered cleanly across desert dunes
-    const cactusMat = new THREE.MeshStandardMaterial({ color: 0x4a6f42, roughness: 0.86, metalness: 0.0 });
+    const cactusMat = this._applyFoliageSSS(
+      new THREE.MeshStandardMaterial({ color: 0x4a6f42, roughness: 0.82, metalness: 0.0 }),
+      0x9ad470,
+      3.0,
+      0.42
+    );
     const cactusCount = 120;
     const cTrunkGeo = new THREE.CylinderGeometry(0.32, 0.38, 6.2, 8);
     const cArmGeo = new THREE.CylinderGeometry(0.22, 0.26, 2.4, 7);
@@ -1071,13 +1156,18 @@ export class RaceTrack {
 
     // Subtle drooping dish cone geometry for each branch bough layer (alpha-cutout feathery needles!)
     const tierGeo = new THREE.ConeGeometry(4.2, 1.55, 10, 1, true);
-    const tierMat = new THREE.MeshStandardMaterial({
-      map: pineTex,
-      alphaTest: 0.34,
-      side: THREE.DoubleSide,
-      roughness: 0.86,
-      metalness: 0.0,
-    });
+    const tierMat = this._applyFoliageSSS(
+      new THREE.MeshStandardMaterial({
+        map: pineTex,
+        alphaTest: 0.34,
+        side: THREE.DoubleSide,
+        roughness: 0.84,
+        metalness: 0.0,
+      }),
+      0xa2d464,
+      2.8,
+      0.56
+    );
 
     const tiers = 5;
     const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
@@ -1358,7 +1448,11 @@ export class RaceTrack {
     if (this.lakeReflector) this.lakeReflector.visible = enabled;
   }
 
-  update(dt) {
+  update(dt, sunDir = null) {
+    if (sunDir && this.sssUniforms) {
+      this.sssUniforms.uSssSunDir.value.copy(sunDir);
+      this.sssUniforms.uSssStrength.value = this.isNightMode ? 0.08 : 0.65;
+    }
     if (this.roadReflector && this.roadReflector.material?.uniforms?.uTime) {
       this.roadReflector.material.uniforms.uTime.value += dt;
     }

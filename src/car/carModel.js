@@ -1,31 +1,37 @@
 import * as THREE from 'three';
 import {
   createBrakeDiscTexture,
+  createCarbonRoughnessMap,
   createCarbonTexture,
   createGlowTexture,
   createHexMeshTexture,
   createLicensePlateTexture,
   createMetallicFlakeNormalMap,
+  createTireRoughnessMap,
   createTireTreadTexture,
 } from '../world/textures.js';
 
 let sharedCarbonTex = null;
+let sharedCarbonRough = null;
 let sharedBrakeTex = null;
 let sharedGlowTex = null;
 let sharedFlakeNormal = null;
 let sharedHexTex = null;
 let sharedPlateTex = null;
 let sharedTireTex = null;
+let sharedTireRough = null;
 let sharedShadowTex = null;
 
 function ensureSharedTextures() {
   if (!sharedCarbonTex) sharedCarbonTex = createCarbonTexture();
+  if (!sharedCarbonRough) sharedCarbonRough = createCarbonRoughnessMap();
   if (!sharedBrakeTex) sharedBrakeTex = createBrakeDiscTexture();
   if (!sharedGlowTex) sharedGlowTex = createGlowTexture();
   if (!sharedFlakeNormal) sharedFlakeNormal = createMetallicFlakeNormalMap();
   if (!sharedHexTex) sharedHexTex = createHexMeshTexture();
   if (!sharedPlateTex) sharedPlateTex = createLicensePlateTexture('42YOJ805');
   if (!sharedTireTex) sharedTireTex = createTireTreadTexture();
+  if (!sharedTireRough) sharedTireRough = createTireRoughnessMap();
   if (!sharedShadowTex) {
     const c = document.createElement('canvas');
     c.width = 128;
@@ -66,13 +72,13 @@ export function createCarModel(options = {}) {
   const bodyTilt = new THREE.Group();
   root.add(bodyTilt);
 
-  // Soft ambient occlusion contact shadow plane beneath chassis
+  // Deep soft ambient occlusion contact shadow plane beneath chassis
   const contactShadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.72, 5.55),
+    new THREE.PlaneGeometry(2.68, 5.45),
     new THREE.MeshBasicMaterial({
       map: sharedShadowTex,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.88,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -4,
@@ -82,6 +88,26 @@ export function createCarModel(options = {}) {
   contactShadow.position.y = 0.038;
   root.add(contactShadow);
 
+  // Tight grounded tire-patch ambient occlusion ovals right under each wheel!
+  const tireAoGeo = new THREE.PlaneGeometry(0.68, 0.98);
+  tireAoGeo.rotateX(-Math.PI / 2);
+  const tireAoMat = new THREE.MeshBasicMaterial({
+    map: sharedShadowTex,
+    transparent: true,
+    opacity: 0.84,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -5,
+  });
+  [
+    [-0.96, 1.38], [0.96, 1.38],
+    [-0.99, -1.32], [0.99, -1.32],
+  ].forEach(([tx, tz]) => {
+    const patch = new THREE.Mesh(tireAoGeo, tireAoMat);
+    patch.position.set(tx, 0.044, tz);
+    root.add(patch);
+  });
+
   // === LIQUID-GLASS AUTOMOTIVE CLEAR COAT & HARD-SURFACE MATERIALS ===
   const paintMat = new THREE.MeshPhysicalMaterial({
     color: paintHex,
@@ -89,6 +115,9 @@ export function createCarModel(options = {}) {
     roughness: Math.max(0.19, roughness),
     clearcoat: 0.92,
     clearcoatRoughness: 0.095,
+    sheen: 0.38,
+    sheenRoughness: 0.44,
+    sheenColor: new THREE.Color(paintHex).lerp(new THREE.Color(0xffffff), 0.35),
     reflectivity: 0.88,
     iridescence: 0.18,
     iridescenceIOR: 1.48,
@@ -101,9 +130,10 @@ export function createCarModel(options = {}) {
 
   const carbonMat = new THREE.MeshPhysicalMaterial({
     map: sharedCarbonTex,
+    roughnessMap: sharedCarbonRough,
     color: 0xffffff,
     metalness: 0.38,
-    roughness: 0.32,
+    roughness: 0.85,
     clearcoat: 0.95,
     clearcoatRoughness: 0.08,
     envMapIntensity: 1.25,
@@ -159,9 +189,10 @@ export function createCarModel(options = {}) {
 
   const tireMat = new THREE.MeshStandardMaterial({
     map: sharedTireTex,
+    roughnessMap: sharedTireRough,
     color: 0xffffff,
-    roughness: 0.84,
-    metalness: 0.08,
+    roughness: 0.98,
+    metalness: 0.06,
   });
 
   const rimMat = new THREE.MeshStandardMaterial({
@@ -689,7 +720,38 @@ export function createCarModel(options = {}) {
   });
 
   const spotLights = [];
+  const volBeamMats = [];
   if (isPlayer) {
+    // Soft Fresnel- & axial-faded volumetric headlight cones slicing through night mist & fog
+    const beamVert = /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vNrm;
+      varying vec3 vView;
+      void main() {
+        vUv = uv;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vNrm = normalize(normalMatrix * normal);
+        vView = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }
+    `;
+    const beamFrag = /* glsl */ `
+      uniform float uOpacity;
+      uniform vec3 uColor;
+      varying vec2 vUv;
+      varying vec3 vNrm;
+      varying vec3 vView;
+      void main() {
+        float axial = smoothstep(0.0, 0.18, vUv.y) * smoothstep(1.0, 0.08, vUv.y);
+        float edge = pow(abs(dot(normalize(vNrm), normalize(vView))), 1.85);
+        float a = axial * edge * uOpacity;
+        gl_FragColor = vec4(uColor * a, a);
+      }
+    `;
+    const beamGeo = new THREE.ConeGeometry(2.15, 13.5, 18, 1, true);
+    beamGeo.translate(0, -6.75, 0);
+    beamGeo.rotateX(-Math.PI / 2);
+
     [-0.68, 0.68].forEach((hx) => {
       const spot = new THREE.SpotLight(0xeef8ff, 0, 105, Math.PI / 5.0, 0.58, 1.25);
       spot.position.set(hx, 0.62, 2.34);
@@ -697,6 +759,25 @@ export function createCarModel(options = {}) {
       bodyTilt.add(spot);
       bodyTilt.add(spot.target);
       spotLights.push(spot);
+
+      const bMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uOpacity: { value: 0.0 },
+          uColor: { value: new THREE.Color(0xcde8ff) },
+        },
+        vertexShader: beamVert,
+        fragmentShader: beamFrag,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      });
+      const beam = new THREE.Mesh(beamGeo, bMat);
+      beam.position.set(hx, 0.55, 2.36);
+      beam.rotation.x = 0.055;
+      beam.visible = false;
+      bodyTilt.add(beam);
+      volBeamMats.push({ mat: bMat, mesh: beam });
     });
   }
 
@@ -833,6 +914,7 @@ export function createCarModel(options = {}) {
 
   function setPaint(preset) {
     paintMat.color.setHex(preset.hex);
+    paintMat.sheenColor.setHex(preset.hex).lerp(new THREE.Color(0xffffff), 0.35);
     paintMat.metalness = preset.metalness ?? 0.82;
     paintMat.roughness = preset.roughness ?? 0.14;
     accentMat.color.setHex(preset.accent ?? 0xffffff);
@@ -856,6 +938,10 @@ export function createCarModel(options = {}) {
     });
     spotLights.forEach((sp) => {
       sp.intensity = isNight ? 72 : 0;
+    });
+    volBeamMats.forEach((vb) => {
+      vb.mesh.visible = isNight;
+      vb.mat.uniforms.uOpacity.value = isNight ? 0.16 : 0.0;
     });
     if (underLight) {
       underLight.intensity = isNight ? 3.8 : 0.45;

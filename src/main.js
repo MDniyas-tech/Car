@@ -100,7 +100,8 @@ class ApexGTGame {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // PCFShadowMap respects shadow.radius for true soft feathered penumbra edges!
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.04;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -135,6 +136,7 @@ class ApexGTGame {
     this.energyFX = new EnergyFXSystem(this.scene, this.track);
     this.atmosphere = new AtmosphereSystem(this.scene);
     this.atmosphere.setWeather(this.selectedWeather);
+    this.atmosphere.setDesertMode(this.selectedCircuit.biome === 'desert');
 
     // Hide modern city skyline, metropolis & city traffic when racing on the Sahara Desert biome!
     const isDesert = this.selectedCircuit.biome === 'desert';
@@ -213,6 +215,7 @@ class ApexGTGame {
       onToggleMute: (muted) => this.audio.setMuted(muted),
       onVolumeChange: (vol) => this.audio.setVolume(vol),
       onTrafficDensity: (level) => this.traffic?.setDensity(level),
+      onColorGrade: (mode) => this.postFX?.setColorGrade(mode),
       onClockScrub: (hour) => {
         this.clock.setHour(hour);
         this.clock.autoAdvance = false;
@@ -242,7 +245,7 @@ class ApexGTGame {
         } else if (feature === 'cityLife') {
           this.metropolis?.setEnabled(on);
         }
-        if (this.postFX && ['bloom', 'godRays', 'motionBlur', 'reflections'].includes(feature)) {
+        if (this.postFX && ['bloom', 'godRays', 'motionBlur', 'reflections', 'ao'].includes(feature)) {
           this.postFX.setFeature(feature, on);
         }
       },
@@ -390,6 +393,7 @@ class ApexGTGame {
     this.track.setRacingLineVisible(this.racingLineOn);
     this.track.setNightMode(this._lastNightBool || false);
     const isDesert = circuit.biome === 'desert';
+    this.atmosphere?.setDesertMode(isDesert);
     if (this.city?.group) this.city.group.visible = !isDesert;
     if (this.metropolis?.group) this.metropolis.group.visible = !isDesert;
     if (this.traffic?.group) this.traffic.group.visible = !isDesert;
@@ -533,7 +537,7 @@ class ApexGTGame {
       this._syncClockEffects(sample);
     }
     this.env.update(dt, focus);
-    this.track.update(dt);
+    this.track.update(dt, this.env.sunDir);
     const weatherState = this.atmosphere.update(dt, focus, this.player.vx, this.player.vz);
     this.env.applyWeatherState(weatherState);
     this.track.setWetness(weatherState.wetness);

@@ -72,22 +72,28 @@ const SKY_FRAG = /* glsl */ `
 
     vec3 col;
     if (h >= 0.0) {
-      float t1 = smoothstep(0.0, 0.22, h);
-      float t2 = smoothstep(0.16, 0.88, h);
+      // Optical-depth Rayleigh zenith curve + warm Mie horizon scatter (true HDRI dynamic range)
+      float airMass = pow(max(h, 0.001), 0.42);
+      float t1 = smoothstep(0.0, 0.24, airMass);
+      float t2 = smoothstep(0.22, 0.94, airMass);
       col = mix(horC, midC, t1);
       col = mix(col, topC, t2);
-      // Subtle Rayleigh horizon glow (kept crisp & moody at night)
-      float band = exp(-h * 9.0) * (1.0 - uCloudDarkness * 0.65) * (1.0 - isNight * 0.75);
-      col += uSunColor * band * (0.10 + pow(sunAmt, 3.0) * 0.22);
+      // Warm Rayleigh horizon band & golden sunset scattering toward sun azimuth
+      float lowSun = clamp(1.0 - max(sd.y, 0.0) * 1.45, 0.15, 1.0);
+      float band = exp(-h * 8.5) * (1.0 - uCloudDarkness * 0.65) * (1.0 - isNight * 0.78);
+      col += uSunColor * band * (0.12 + pow(sunAmt, 2.8) * 0.34 * lowSun);
+      // Subtle cool violet anti-solar twilight arch opposite low sun
+      float antiSun = pow(max(dot(d, -sd), 0.0), 2.5) * exp(-h * 6.5) * lowSun * (1.0 - isNight * 0.8);
+      col += vec3(0.18, 0.12, 0.26) * antiSun * (1.0 - uCloudDarkness * 0.6) * 0.24;
     } else {
       col = mix(horC, uGroundColor, smoothstep(0.0, -0.35, h));
     }
 
-    // Crisp Mie scattering halo & tight solar disc (never washes out car clearcoat)
+    // Physical Mie scattering halo & crisp HDR solar corona
     float sunVis = (1.0 - uCloudDarkness * 0.86) * (1.0 - isNight * 0.62);
-    col += uSunColor * pow(sunAmt, 18.0) * 0.16 * sunVis * smoothstep(-0.06, 0.20, h);
-    col += uSunColor * pow(sunAmt, 240.0) * 0.38 * sunVis;
-    col += uSunColor * smoothstep(0.99935, 0.99982, sunAmt) * 1.15 * sunVis;
+    col += uSunColor * pow(sunAmt, 12.0) * 0.20 * sunVis * smoothstep(-0.06, 0.18, h);
+    col += uSunColor * pow(sunAmt, 160.0) * 0.52 * sunVis;
+    col += uSunColor * smoothstep(0.99935, 0.99982, sunAmt) * 1.45 * sunVis;
 
     // Luminous silver Moonlight disc & soft atmospheric halo rising opposite the sun
     float moonAmt = max(dot(d, normalize(uMoonDir)), 0.0);
@@ -150,7 +156,9 @@ const SKY_FRAG = /* glsl */ `
       }
     }
 
-    gl_FragColor = vec4(col, 1.0);
+    // Subtle blue-noise-style dither eliminates 8-bit banding across smooth HDRI sky gradients
+    float dither = (hash(d * 1024.0 + uTime * 0.01) - 0.5) * 0.004;
+    gl_FragColor = vec4(max(col + dither, vec3(0.0)), 1.0);
   }
 `;
 
@@ -189,19 +197,21 @@ export class SkyEnvironment {
     this.skyMesh = new THREE.Mesh(skyGeo, this.skyMat);
     scene.add(this.skyMesh);
 
-    // Primary Sun / Moon key light with crisp high-res PCFSoft shadow map following player
+    // Primary Sun / Moon key light with tight high-res soft-penumbra PCF shadow map following player
     this.sunLight = new THREE.DirectionalLight(0xffcf94, 3.1);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 10;
-    this.sunLight.shadow.camera.far = 360;
-    const d = 105;
+    this.sunLight.shadow.camera.far = 320;
+    const d = 76; // tight frustum around hero & nearby rivals for sharper soft shadows!
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.00038;
-    this.sunLight.shadow.normalBias = 0.036;
+    this.sunLight.shadow.radius = 4.2;
+    this.sunLight.shadow.blurSamples = 12;
+    this.sunLight.shadow.bias = -0.00028;
+    this.sunLight.shadow.normalBias = 0.028;
     scene.add(this.sunLight);
     scene.add(this.sunLight.target);
 
@@ -349,6 +359,8 @@ export class SkyEnvironment {
     floor.position.y = -4;
     envScene.add(floor);
 
+    // HDRI softbox bounce strips so curved clearcoat car panels & glass show sleek gradient reflections!
+    const bouncePanels = [];
     if (this.nightMode) {
       const stripMat = new THREE.MeshBasicMaterial({ color: 0xe6f0ff });
       for (let i = 0; i < 6; i++) {
@@ -357,16 +369,33 @@ export class SkyEnvironment {
         panel.position.set(Math.cos(a) * 28, 16, Math.sin(a) * 28);
         panel.lookAt(0, 0, 0);
         envScene.add(panel);
+        bouncePanels.push(panel);
       }
+    } else {
+      const warmBand = new THREE.MeshBasicMaterial({ color: this.uniforms.uSunColor.value.clone().multiplyScalar(1.35) });
+      const coolBand = new THREE.MeshBasicMaterial({ color: this.uniforms.uMidColor.value.clone().lerp(new THREE.Color(0xdbeafe), 0.45).multiplyScalar(1.15) });
+      const keyStrip = new THREE.Mesh(new THREE.PlaneGeometry(34, 8), warmBand);
+      keyStrip.position.set(this.sunDir.x * 32, Math.max(10, this.sunDir.y * 32), this.sunDir.z * 32);
+      keyStrip.lookAt(0, 0, 0);
+      envScene.add(keyStrip);
+      bouncePanels.push(keyStrip);
+      const fillStrip = new THREE.Mesh(new THREE.PlaneGeometry(38, 10), coolBand);
+      fillStrip.position.set(-this.sunDir.x * 32, 18, -this.sunDir.z * 32);
+      fillStrip.lookAt(0, 0, 0);
+      envScene.add(fillStrip);
+      bouncePanels.push(fillStrip);
     }
 
     const oldRT = this.envRT;
-    this.envRT = this.pmrem.fromScene(envScene, 0.015);
+    this.envRT = this.pmrem.fromScene(envScene, 0.012);
     this.scene.environment = this.envRT.texture;
     this.scene.environmentIntensity = envIntensity;
     if (oldRT) oldRT.dispose();
     envSky.geometry.dispose();
     envSky.material.dispose();
+    floor.geometry.dispose();
+    floor.material.dispose();
+    bouncePanels.forEach((p) => { p.geometry.dispose(); p.material.dispose(); });
   }
 
   update(dt, focusPos) {

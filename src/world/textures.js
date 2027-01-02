@@ -1267,10 +1267,13 @@ export function createDesertSandTextures() {
   const s = 512;
   const aC = makeCanvas(s, s);
   const bC = makeCanvas(s, s);
+  const rC = makeCanvas(s, s);
   const aCtx = aC.getContext('2d');
   const bCtx = bC.getContext('2d');
+  const rCtx = rC.getContext('2d');
   const aImg = aCtx.createImageData(s, s);
   const bImg = bCtx.createImageData(s, s);
+  const rImg = rCtx.createImageData(s, s);
   const rand = mulberry32(49201);
 
   for (let y = 0; y < s; y++) {
@@ -1296,13 +1299,23 @@ export function createDesertSandTextures() {
       bImg.data[idx + 1] = bh;
       bImg.data[idx + 2] = bh;
       bImg.data[idx + 3] = 255;
+
+      // Subtle quartz sparkle roughness: wind-swept crests smoother (0.72), troughs velvety matte (0.96)
+      const sparkle = rand() > 0.985 ? -48 : 0;
+      const rv = Math.round(Math.max(115, Math.min(248, 244 - h * 58 + sparkle)));
+      rImg.data[idx] = rv;
+      rImg.data[idx + 1] = rv;
+      rImg.data[idx + 2] = rv;
+      rImg.data[idx + 3] = 255;
     }
   }
   aCtx.putImageData(aImg, 0, 0);
   bCtx.putImageData(bImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
   return {
     map: configureTexture(aC, 22, 22, true),
     bumpMap: configureTexture(bC, 22, 22, false),
+    roughnessMap: configureTexture(rC, 22, 22, false),
   };
 }
 
@@ -1395,5 +1408,53 @@ export function createDesertBermTexture() {
     ctx.fillRect(rand() * s, rand() * s, 3, 2);
   }
   return configureTexture(c, 1, 1, true);
+}
+
+/**
+ * Generates procedural 2x2 diagonal twill carbon-fiber roughness map
+ * (glossy epoxy resin troughs vs satin woven fiber crests).
+ */
+export function createCarbonRoughnessMap() {
+  const s = 128;
+  const c = makeCanvas(s, s);
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(s, s);
+  for (let y = 0; y < s; y++) {
+    for (let x = 0; x < s; x++) {
+      const idx = (y * s + x) * 4;
+      const cellX = Math.floor(x / 8);
+      const cellY = Math.floor(y / 8);
+      const weave = ((cellX + cellY) % 4) < 2;
+      const sub = weave ? (x % 8) / 8 : (y % 8) / 8;
+      const curve = Math.sin(sub * Math.PI);
+      const rv = Math.round(weave ? 58 + curve * 52 : 128 + (1 - curve) * 65);
+      img.data[idx] = rv;
+      img.data[idx + 1] = rv;
+      img.data[idx + 2] = rv;
+      img.data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return configureTexture(c, 6, 6, false);
+}
+
+/**
+ * Generates rubber tire roughness map (ultra-matte tread grooves vs satin scrubbed blocks).
+ */
+export function createTireRoughnessMap() {
+  const s = 128;
+  const c = makeCanvas(s, s);
+  const ctx = c.getContext('2d');
+  const rand = mulberry32(73109);
+  ctx.fillStyle = 'rgb(206,206,206)';
+  ctx.fillRect(0, 0, s, s);
+  ctx.fillStyle = 'rgb(246,246,246)';
+  for (let x = 18; x < s - 12; x += 26) ctx.fillRect(x, 0, 6, s);
+  for (let i = 0; i < 600; i++) {
+    const v = 182 + Math.floor(rand() * 58);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(rand() * s, rand() * s, 2, 2);
+  }
+  return configureTexture(c, 2, 4, false);
 }
 

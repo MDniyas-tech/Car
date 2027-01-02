@@ -46,27 +46,27 @@ const GodRaysShader = {
         return;
       }
 
-      vec2 deltaTex = (vUv - uSunScreenPos) * (uDensity / 28.0);
+      vec2 deltaTex = (vUv - uSunScreenPos) * (uDensity / 32.0);
       vec2 coord = vUv;
       float illumDecay = 1.0;
       vec3 rays = vec3(0.0);
 
-      for (int i = 0; i < 28; i++) {
+      for (int i = 0; i < 32; i++) {
         coord -= deltaTex;
         vec2 c = clamp(coord, vec2(0.001), vec2(0.999));
         vec3 s = texture2D(tDiffuse, c).rgb;
-        // Isolate ONLY true solar/HDR light sources so car clearcoat reflections never white-blob!
+        // Isolate solar/moonlight/HDR light sources so clearcoat reflections stay crisp
         float lum = dot(s, vec3(0.299, 0.587, 0.114));
-        float mask = smoothstep(1.35, 2.25, lum);
+        float mask = smoothstep(1.18, 2.05, lum);
         rays += s * mask * illumDecay * uWeight;
         illumDecay *= uDecay;
       }
 
-      // Soft radial falloff around sun position + tight safety clamp
+      // Soft radial atmospheric falloff with safety clamp
       float dist = length(vUv - uSunScreenPos);
-      float radial = smoothstep(0.95, 0.0, dist);
-      vec3 godRayCol = rays * uExposure * uSunColor * uIntensity * (0.25 + radial * 0.75);
-      godRayCol = min(godRayCol, vec3(0.22));
+      float radial = smoothstep(1.05, 0.0, dist);
+      vec3 godRayCol = rays * uExposure * uSunColor * uIntensity * (0.28 + radial * 0.72);
+      godRayCol = min(godRayCol, vec3(0.26));
 
       gl_FragColor = vec4(base.rgb + godRayCol, base.a);
     }
@@ -145,6 +145,12 @@ const ColorGradeShader = {
     uSaturation: { value: 1.1 },
     uDofAmount: { value: 0.0 },
     uExposureTrim: { value: 1.0 },
+    uAoStrength: { value: 0.34 },
+    uTexelSize: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
+    uTime: { value: 0.0 },
+    uGrainStrength: { value: 0.016 },
+    uLift: { value: new THREE.Vector3(0.0, 0.004, 0.010) },
+    uGain: { value: new THREE.Vector3(1.03, 1.0, 0.97) },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -162,11 +168,45 @@ const ColorGradeShader = {
     uniform float uSaturation;
     uniform float uDofAmount;
     uniform float uExposureTrim;
+    uniform float uAoStrength;
+    uniform vec2 uTexelSize;
+    uniform float uTime;
+    uniform float uGrainStrength;
+    uniform vec3 uLift;
+    uniform vec3 uGain;
 
     varying vec2 vUv;
 
+    float cgHash(vec2 p) {
+      return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+    }
+
     void main() {
       vec3 col = texture2D(tDiffuse, vUv).rgb;
+
+      // Fast single-pass micro-crevice Ambient Occlusion (zero extra draw calls!)
+      // Deepens contact seams, wheel arches, louvers, hex grilles, curbs & building corners naturally.
+      if (uAoStrength > 0.01) {
+        float cLum = dot(col, vec3(0.299, 0.587, 0.114));
+        vec2 r1 = uTexelSize * 2.5;
+        vec2 r2 = uTexelSize * 6.0;
+        float occ = 0.0;
+        float s0 = dot(texture2D(tDiffuse, vUv + vec2( r1.x, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
+        float s1 = dot(texture2D(tDiffuse, vUv + vec2(-r1.x, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
+        float s2 = dot(texture2D(tDiffuse, vUv + vec2( 0.0,  r1.y)).rgb, vec3(0.299, 0.587, 0.114));
+        float s3 = dot(texture2D(tDiffuse, vUv + vec2( 0.0, -r1.y)).rgb, vec3(0.299, 0.587, 0.114));
+        float s4 = dot(texture2D(tDiffuse, vUv + vec2( r2.x,  r2.y)).rgb, vec3(0.299, 0.587, 0.114));
+        float s5 = dot(texture2D(tDiffuse, vUv + vec2(-r2.x,  r2.y)).rgb, vec3(0.299, 0.587, 0.114));
+        float s6 = dot(texture2D(tDiffuse, vUv + vec2( r2.x, -r2.y)).rgb, vec3(0.299, 0.587, 0.114));
+        float s7 = dot(texture2D(tDiffuse, vUv + vec2(-r2.x, -r2.y)).rgb, vec3(0.299, 0.587, 0.114));
+        float avgN = (s0 + s1 + s2 + s3 + s4 + s5 + s6 + s7) * 0.125;
+        // Crevice factor: only darken concave/darker pockets next to brighter neighbors (never muddy skies!)
+        float cavity = clamp((avgN - cLum) / max(0.08, avgN + 0.12), 0.0, 1.0);
+        // Protect bright emissives/sky from darkening
+        float skyMask = 1.0 - smoothstep(0.62, 1.15, cLum);
+        occ = cavity * skyMask * uAoStrength;
+        col *= (1.0 - occ * 0.85);
+      }
 
       // Photo Mode radial aperture depth-of-field soften
       if (uDofAmount > 0.01) {
@@ -186,15 +226,22 @@ const ColorGradeShader = {
 
       col *= uExposureTrim;
 
-      // Subtle cinema contrast & saturation
+      // Lift / Gain cinema color balance + smooth S-curve contrast & saturation
+      col = max(col * uGain + uLift * (1.0 - smoothstep(0.0, 0.65, dot(col, vec3(0.299, 0.587, 0.114)))), vec3(0.0));
       float lum = dot(col, vec3(0.299, 0.587, 0.114));
       col = mix(vec3(lum), col, uSaturation);
       col = (col - 0.18) * uContrast + 0.18;
+      // Gentle filmic shoulder roll-off keeps highlights silky and unclipped
       col = max(col, vec3(0.0));
+      col = col / (1.0 + col * 0.08);
 
       // Split-tone cinematic LUT approximation (cool shadows, warm golden/cyan highlights)
       vec3 graded = mix(col * (0.85 + uShadowTint * 1.4), col * (0.86 + uHighlightTint * 0.28), smoothstep(0.12, 0.82, lum));
       col = mix(col, graded, uGradeStrength);
+
+      // Subtle animated 35mm procedural film grain for organic footage texture
+      float grain = (cgHash(vUv * 920.0 + fract(uTime * 1.7) * 113.0) - 0.5) * uGrainStrength;
+      col = max(col + grain, vec3(0.0));
 
       gl_FragColor = vec4(col, 1.0);
     }
@@ -213,6 +260,7 @@ export class PostFXPipeline {
       godRays: true,
       motionBlur: true,
       reflections: true,
+      ao: true,
     };
 
     try {
@@ -247,6 +295,7 @@ export class PostFXPipeline {
 
     // Per-scene Cinematic Color Grade & Photo Mode DOF pass
     this.gradePass = new ShaderPass(ColorGradeShader);
+    this.gradePass.uniforms.uTexelSize.value.set(1 / Math.max(1, window.innerWidth), 1 / Math.max(1, window.innerHeight));
     this.composer.addPass(this.gradePass);
 
     // Tone Mapping & sRGB Output pass
@@ -263,14 +312,15 @@ export class PostFXPipeline {
   }
 
   applyTimePreset(preset) {
+    this._lastPresetObj = preset;
     // High selective HDR threshold so ONLY glowing neon/lights/headlights bloom — never sky, fog, or car paint!
     this._baseBloomStrength = preset.ambientNight ? 0.24 : preset.id === 'golden' ? 0.08 : 0.07;
     this.bloomPass.threshold = preset.ambientNight ? 1.32 : 1.88;
     this.bloomPass.radius = preset.ambientNight ? 0.34 : 0.22;
     this.bloomPass.strength = this.features.bloom ? this._baseBloomStrength : 0.0;
 
-    this._baseGodRayStrength = preset.ambientNight ? 0.04 : preset.id === 'golden' ? 0.16 : 0.12;
-    this.godRaysPass.uniforms.uSunColor.value.setHex(preset.sunColor);
+    this._baseGodRayStrength = preset.ambientNight ? 0.14 : preset.id === 'golden' ? 0.26 : 0.16;
+    this.godRaysPass.uniforms.uSunColor.value.setHex(preset.ambientNight ? 0x9ec5f8 : preset.sunColor);
 
     // Per-scene split-tone color grade calibration
     if (this.gradePass) {
@@ -279,17 +329,72 @@ export class PostFXPipeline {
         this.gradePass.uniforms.uHighlightTint.value.setHex(0xbbe0ff);
         this.gradePass.uniforms.uGradeStrength.value = 0.28;
         this.gradePass.uniforms.uContrast.value = 1.1;
+        this._baseAoStrength = 0.28;
       } else if (preset.id === 'golden') {
         this.gradePass.uniforms.uShadowTint.value.setHex(0x162030);
         this.gradePass.uniforms.uHighlightTint.value.setHex(0xffd2a1);
         this.gradePass.uniforms.uGradeStrength.value = 0.24;
         this.gradePass.uniforms.uContrast.value = 1.06;
+        this._baseAoStrength = 0.36;
       } else {
         this.gradePass.uniforms.uShadowTint.value.setHex(0x1a2634);
         this.gradePass.uniforms.uHighlightTint.value.setHex(0xf8fbff);
         this.gradePass.uniforms.uGradeStrength.value = 0.14;
         this.gradePass.uniforms.uContrast.value = 1.04;
+        this._baseAoStrength = 0.38;
       }
+      this.gradePass.uniforms.uAoStrength.value = this.features.ao ? this._baseAoStrength : 0.0;
+    }
+    if (this._gradePreset && this._gradePreset !== 'auto') {
+      this.setColorGrade(this._gradePreset);
+    }
+  }
+
+  /**
+   * Switches live filmic color grade LUT mood:
+   * 'auto' (scene-matched) | 'cinema' | 'vivid' | 'desert' | 'noir'
+   */
+  setColorGrade(mode = 'auto') {
+    this._gradePreset = mode;
+    if (!this.gradePass) return;
+    const u = this.gradePass.uniforms;
+    if (mode === 'cinema') {
+      u.uShadowTint.value.setHex(0x0d2138);
+      u.uHighlightTint.value.setHex(0xffd4a3);
+      u.uLift.value.set(-0.004, 0.006, 0.016);
+      u.uGain.value.set(1.06, 1.0, 0.94);
+      u.uContrast.value = 1.12;
+      u.uSaturation.value = 1.14;
+      u.uGradeStrength.value = 0.34;
+    } else if (mode === 'vivid') {
+      u.uShadowTint.value.setHex(0x101c2e);
+      u.uHighlightTint.value.setHex(0xffffff);
+      u.uLift.value.set(0.0, 0.0, 0.005);
+      u.uGain.value.set(1.04, 1.03, 1.02);
+      u.uContrast.value = 1.10;
+      u.uSaturation.value = 1.32;
+      u.uGradeStrength.value = 0.22;
+    } else if (mode === 'desert') {
+      u.uShadowTint.value.setHex(0x281810);
+      u.uHighlightTint.value.setHex(0xffc988);
+      u.uLift.value.set(0.014, 0.004, -0.008);
+      u.uGain.value.set(1.10, 0.99, 0.86);
+      u.uContrast.value = 1.09;
+      u.uSaturation.value = 1.16;
+      u.uGradeStrength.value = 0.38;
+    } else if (mode === 'noir') {
+      u.uShadowTint.value.setHex(0x10141c);
+      u.uHighlightTint.value.setHex(0xd8e2f0);
+      u.uLift.value.set(0.004, 0.005, 0.008);
+      u.uGain.value.set(1.0, 1.0, 1.02);
+      u.uContrast.value = 1.24;
+      u.uSaturation.value = 0.16;
+      u.uGradeStrength.value = 0.42;
+    } else {
+      u.uLift.value.set(0.0, 0.004, 0.010);
+      u.uGain.value.set(1.03, 1.0, 0.97);
+      u.uSaturation.value = 1.12;
+      if (this._lastPresetObj) this.applyTimePreset(this._lastPresetObj);
     }
   }
 
@@ -310,6 +415,8 @@ export class PostFXPipeline {
     } else if (name === 'motionBlur') {
       this.motionBlurPass.uniforms.uStrength.value = 0;
       this.motionBlurPass.uniforms.uChroma.value = 0;
+    } else if (name === 'ao' && this.gradePass) {
+      this.gradePass.uniforms.uAoStrength.value = on ? (this._baseAoStrength || 0.34) : 0.0;
     }
   }
 
@@ -345,6 +452,7 @@ export class PostFXPipeline {
 
     // 3. Smooth adaptive auto-exposure (adapts gently between dark night/tunnel & bright sunlit scenes)
     if (this.gradePass) {
+      this.gradePass.uniforms.uTime.value = (this.gradePass.uniforms.uTime.value + 0.016) % 100.0;
       const targetExp = this._photoExposure * (isRacing ? (speedKmh > 220 ? 1.03 : 1.0) : 1.0);
       this._adaptedExposure += (targetExp - this._adaptedExposure) * 0.06;
       this.gradePass.uniforms.uExposureTrim.value = this._adaptedExposure;
@@ -354,6 +462,9 @@ export class PostFXPipeline {
   resize(w, h) {
     this.composer.setSize(w, h);
     this.bloomPass.resolution.set(w, h);
+    if (this.gradePass) {
+      this.gradePass.uniforms.uTexelSize.value.set(1 / Math.max(1, w), 1 / Math.max(1, h));
+    }
   }
 
   render() {
