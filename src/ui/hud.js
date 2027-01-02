@@ -14,10 +14,34 @@ export class RaceHUD {
     this.racingLineOn = false;
     this.muted = false;
     this.toastTimer = 0;
+    this.steerMode = 'buttons';
+    this.tiltSensitivity = 1.0;
+    this.wheelAngle = 0;
+    this.wheelValue = 0;
+    this.wheelDragging = false;
+    this.tiltValue = 0;
+    this.tiltZero = 0;
+    this.lastTiltRaw = 0;
+    this.tiltActive = false;
+    this.tiltStatus = '';
+    this._wheelRaf = 0;
+    this._onDeviceOrient = (e) => this._handleDeviceOrientation(e);
+
+    try {
+      const savedMode = localStorage.getItem('apexgt_steer_mode');
+      if (savedMode === 'buttons' || savedMode === 'wheel' || savedMode === 'tilt') {
+        this.steerMode = savedMode;
+      }
+      const savedSens = parseFloat(localStorage.getItem('apexgt_tilt_sens'));
+      if (Number.isFinite(savedSens) && savedSens >= 0.5 && savedSens <= 2.0) {
+        this.tiltSensitivity = savedSens;
+      }
+    } catch { /* ignore storage restrictions */ }
 
     this._renderShell();
     this._cacheRefs();
     this._bindEvents();
+    this.setSteerMode(this.steerMode, { silent: true, fromInit: true });
   }
 
   _renderShell() {
@@ -98,6 +122,15 @@ export class RaceHUD {
                 <button class="seg-btn" data-laps="1">1 Lap</button>
                 <button class="seg-btn active" data-laps="3">3 Laps</button>
                 <button class="seg-btn" data-laps="5">5 Laps</button>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label"><span>Steering Mode</span><strong id="menu-steer-lbl">Buttons</strong></div>
+              <div class="segmented" id="menu-steer-seg">
+                <button class="seg-btn active" data-steer-mode="buttons">Buttons</button>
+                <button class="seg-btn" data-steer-mode="wheel">Wheel</button>
+                <button class="seg-btn" data-steer-mode="tilt">Tilt</button>
               </div>
             </div>
 
@@ -242,10 +275,61 @@ export class RaceHUD {
         </div>
 
         <!-- Multi-Touch Mobile Racing Buttons (auto-shown on phones/tablets, toggleable via Touch button) -->
-        <div class="touch-controls" id="touch-controls" aria-label="Touch driving controls">
+        <div class="touch-controls" id="touch-controls" data-steer-mode="buttons" aria-label="Touch driving controls">
           <div class="touch-left">
-            <button class="touch-btn steer-btn" data-key="KeyA" aria-label="Steer Left">&#9664;</button>
-            <button class="touch-btn steer-btn" data-key="KeyD" aria-label="Steer Right">&#9654;</button>
+            <div class="steer-buttons-group" data-steer-ui="buttons">
+              <button class="touch-btn steer-btn" data-key="KeyA" aria-label="Steer Left">&#9664;</button>
+              <button class="touch-btn steer-btn" data-key="KeyD" aria-label="Steer Right">&#9654;</button>
+            </div>
+            <div class="steer-wheel-wrap" data-steer-ui="wheel">
+              <div class="steer-wheel" id="touch-wheel" role="slider" aria-label="Steering Wheel" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+                <svg viewBox="0 0 200 200" class="steer-wheel-svg" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="swRimGrad" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stop-color="#3a4250" />
+                      <stop offset="50%" stop-color="#171b22" />
+                      <stop offset="100%" stop-color="#2c3340" />
+                    </linearGradient>
+                    <linearGradient id="swSpokeGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#94a3b8" />
+                      <stop offset="45%" stop-color="#475569" />
+                      <stop offset="100%" stop-color="#1e293b" />
+                    </linearGradient>
+                  </defs>
+                  <!-- Outer carbon/alcantara rim -->
+                  <circle cx="100" cy="100" r="82" fill="none" stroke="url(#swRimGrad)" stroke-width="24" />
+                  <circle cx="100" cy="100" r="82" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="2" />
+                  <circle cx="100" cy="100" r="70" fill="none" stroke="rgba(0,0,0,0.55)" stroke-width="3" />
+                  <!-- Thickened sculpted thumb grips at 9 & 3 o'clock -->
+                  <path d="M22,74 A82,82 0 0,0 22,126" fill="none" stroke="#11161f" stroke-width="28" stroke-linecap="round" />
+                  <path d="M178,74 A82,82 0 0,1 178,126" fill="none" stroke="#11161f" stroke-width="28" stroke-linecap="round" />
+                  <path d="M22,78 A82,82 0 0,0 22,122" fill="none" stroke="rgba(56,189,248,0.45)" stroke-width="3" stroke-linecap="round" />
+                  <path d="M178,78 A82,82 0 0,1 178,122" fill="none" stroke="rgba(56,189,248,0.45)" stroke-width="3" stroke-linecap="round" />
+                  <!-- Red 12 o'clock motorsport centering stripe -->
+                  <path d="M92,16 L108,16 L108,32 L92,32 Z" fill="#ff4a2e" />
+                  <path d="M97,16 L103,16 L103,32 L97,32 Z" fill="#fff1ed" opacity="0.45" />
+                  <!-- Brushed aluminum GT3 spokes -->
+                  <path d="M27,92 L78,94 L78,110 L27,108 Z" fill="url(#swSpokeGrad)" />
+                  <path d="M173,92 L122,94 L122,110 L173,108 Z" fill="url(#swSpokeGrad)" />
+                  <path d="M88,120 L112,120 L118,175 L82,175 Z" fill="url(#swSpokeGrad)" />
+                  <rect x="92" y="138" width="16" height="18" rx="4" fill="#0f172a" opacity="0.65" />
+                  <!-- Center hub -->
+                  <circle cx="100" cy="100" r="28" fill="#11161f" stroke="rgba(255,255,255,0.22)" stroke-width="2" />
+                  <circle cx="100" cy="100" r="21" fill="none" stroke="#ff4a2e" stroke-width="2" opacity="0.85" />
+                  <text x="100" y="98" text-anchor="middle" fill="#f8fafc" font-size="10" font-weight="700" letter-spacing="1.4" font-family="Rajdhani, sans-serif">APEX</text>
+                  <text x="100" y="110" text-anchor="middle" fill="#ff4a2e" font-size="9" font-weight="700" letter-spacing="1.6" font-family="Rajdhani, sans-serif">GT</text>
+                </svg>
+              </div>
+            </div>
+            <div class="tilt-gauge" data-steer-ui="tilt" id="tilt-gauge">
+              <span class="tilt-end">L</span>
+              <div class="tilt-track">
+                <div class="tilt-center-mark"></div>
+                <div class="tilt-dot" id="tilt-dot"></div>
+              </div>
+              <span class="tilt-end">R</span>
+              <button type="button" class="tilt-cal-btn" id="btn-tilt-cal" title="Recalibrate center">CAL</button>
+            </div>
           </div>
           <div class="touch-right">
             <div class="touch-row-top">
@@ -321,6 +405,26 @@ export class RaceHUD {
                 <button class="fx-chip" data-td="medium">Med</button>
                 <button class="fx-chip active" data-td="high">High</button>
               </div>
+            </div>
+          </div>
+
+          <div class="settings-grid">
+            <div class="micro-label">Steering Controls</div>
+            <div class="setting-row">
+              <span>Steer Mode</span>
+              <div class="fx-chip-row" style="width:210px;grid-template-columns:repeat(3,1fr);" id="opt-steer-mode">
+                <button class="fx-chip active" data-steer-mode="buttons">Buttons</button>
+                <button class="fx-chip" data-steer-mode="wheel">Wheel</button>
+                <button class="fx-chip" data-steer-mode="tilt">Tilt</button>
+              </div>
+            </div>
+            <div class="setting-row" id="opt-tilt-sens-row" style="display:none;">
+              <span>Tilt Sensitivity (<b id="opt-tilt-sens-val">100%</b>)</span>
+              <input type="range" id="opt-tilt-sens" min="50" max="180" value="100" />
+            </div>
+            <div class="setting-row" id="opt-tilt-cal-row" style="display:none;">
+              <span id="opt-tilt-status" class="tilt-status-txt">Tilt phone left / right to steer</span>
+              <button class="fx-chip" id="btn-tilt-recal" style="width:96px;">Recalibrate</button>
             </div>
           </div>
 
@@ -409,6 +513,14 @@ export class RaceHUD {
     this.elBtnTouch = q('btn-touch');
     this.elBtnInstall = q('btn-install-app');
     this.elTouchControls = q('touch-controls');
+    this.elWheel = q('touch-wheel');
+    this.elTiltDot = q('tilt-dot');
+    this.elTiltStatus = q('opt-tilt-status');
+    this.elTiltSensRow = q('opt-tilt-sens-row');
+    this.elTiltCalRow = q('opt-tilt-cal-row');
+    this.elTiltSens = q('opt-tilt-sens');
+    this.elTiltSensVal = q('opt-tilt-sens-val');
+    this.elMenuSteerLbl = q('menu-steer-lbl');
     this.elWrongWay = q('wrong-way');
     this.elSlipstream = q('slipstream-tag');
     this.elDriftTag = q('drift-tag');
@@ -472,7 +584,7 @@ export class RaceHUD {
       });
     });
 
-    this.root.querySelectorAll('.fx-chip:not(.weather-btn)').forEach((chip) => {
+    this.root.querySelectorAll('.fx-chip[data-fx]').forEach((chip) => {
       chip.addEventListener('click', () => {
         const on = !chip.classList.contains('active');
         chip.classList.toggle('active', on);
@@ -562,6 +674,83 @@ export class RaceHUD {
         this.elBtnTouch.classList.toggle('active', on);
       });
     }
+
+    // Steering mode chips (synced between Start Menu and Pause Settings)
+    this.root.querySelectorAll('[data-steer-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.setSteerMode(btn.dataset.steerMode);
+      });
+    });
+
+    // Interactive GT3 steering wheel rotary drag (multi-touch safe)
+    if (this.elWheel) {
+      let activePid = null;
+      let startPointerRad = 0;
+      let startWheelDeg = 0;
+      const getPointerRad = (e) => {
+        const r = this.elWheel.getBoundingClientRect();
+        return Math.atan2(e.clientY - (r.top + r.height * 0.5), e.clientX - (r.left + r.width * 0.5));
+      };
+      this.elWheel.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (activePid !== null) return;
+        activePid = e.pointerId;
+        this.wheelDragging = true;
+        this.elWheel.classList.add('active');
+        this.elWheel.setPointerCapture?.(e.pointerId);
+        startPointerRad = getPointerRad(e);
+        startWheelDeg = this.wheelAngle;
+      });
+      this.elWheel.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== activePid || !this.wheelDragging) return;
+        e.preventDefault();
+        const curRad = getPointerRad(e);
+        let deltaRad = curRad - startPointerRad;
+        // Shortest wrapped angle delta so crossing ±180° never snaps
+        deltaRad = Math.atan2(Math.sin(deltaRad), Math.cos(deltaRad));
+        startPointerRad = curRad;
+        startWheelDeg = Math.max(-105, Math.min(105, startWheelDeg + (deltaRad * 180) / Math.PI));
+        this.wheelAngle = startWheelDeg;
+        const dead = 3.0;
+        const eff = Math.abs(this.wheelAngle) < dead ? 0 : this.wheelAngle - Math.sign(this.wheelAngle) * dead;
+        // CCW (negative CSS rotation) = Left (+1), CW (positive) = Right (-1)
+        this.wheelValue = Math.max(-1, Math.min(1, -eff / 92));
+        this._renderWheelTransform();
+        this.cb.onAnalogSteer?.(this.wheelValue);
+      });
+      const releaseWheel = (e) => {
+        if (e.pointerId !== activePid) return;
+        activePid = null;
+        this.wheelDragging = false;
+        this.elWheel.classList.remove('active');
+        this._startWheelSpringReturn();
+      };
+      this.elWheel.addEventListener('pointerup', releaseWheel);
+      this.elWheel.addEventListener('pointercancel', releaseWheel);
+      this.elWheel.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
+
+    // Tilt sensitivity & recalibration
+    if (this.elTiltSens) {
+      this.elTiltSens.value = String(Math.round(this.tiltSensitivity * 100));
+      if (this.elTiltSensVal) this.elTiltSensVal.textContent = `${this.elTiltSens.value}%`;
+      this.elTiltSens.addEventListener('input', () => {
+        const pct = parseFloat(this.elTiltSens.value);
+        this.tiltSensitivity = pct / 100;
+        if (this.elTiltSensVal) this.elTiltSensVal.textContent = `${Math.round(pct)}%`;
+        try { localStorage.setItem('apexgt_tilt_sens', String(this.tiltSensitivity)); } catch { /* ignore */ }
+      });
+    }
+    const calHandler = (e) => {
+      e.preventDefault();
+      this.tiltZero = this.lastTiltRaw;
+      this.tiltValue = 0;
+      this.cb.onAnalogSteer?.(0);
+      this._renderTiltDot();
+      this.showToast('Tilt Centered');
+    };
+    this.root.querySelector('#btn-tilt-cal')?.addEventListener('click', calHandler);
+    this.root.querySelector('#btn-tilt-recal')?.addEventListener('click', calHandler);
 
     // True multi-touch virtual racing buttons (supports holding Gas + Steer + Drift together!)
     this.root.querySelectorAll('.touch-btn[data-key]').forEach((btn) => {
@@ -709,7 +898,165 @@ export class RaceHUD {
     if (mode !== 'racing') {
       this.elSpeedLines.style.opacity = '0';
       this.elSpeedLines.classList.remove('nitro-active');
+      this.wheelDragging = false;
+      this.wheelAngle = 0;
+      this.wheelValue = 0;
+      this._renderWheelTransform();
+      if (this.steerMode !== 'tilt') this.cb.onAnalogSteer?.(0);
     }
+  }
+
+  _renderWheelTransform() {
+    if (!this.elWheel) return;
+    this.elWheel.style.transform = `rotate(${this.wheelAngle.toFixed(1)}deg)`;
+    this.elWheel.setAttribute('aria-valuenow', String(Math.round(-this.wheelValue * 100)));
+  }
+
+  _startWheelSpringReturn() {
+    if (this._wheelRaf) cancelAnimationFrame(this._wheelRaf);
+    let last = performance.now();
+    const tick = (now) => {
+      if (this.wheelDragging || this.steerMode !== 'wheel') {
+        this._wheelRaf = 0;
+        return;
+      }
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      this.wheelAngle *= Math.exp(-15 * dt);
+      if (Math.abs(this.wheelAngle) < 0.35) {
+        this.wheelAngle = 0;
+        this.wheelValue = 0;
+        this._renderWheelTransform();
+        this.cb.onAnalogSteer?.(0);
+        this._wheelRaf = 0;
+        return;
+      }
+      this.wheelValue = Math.max(-1, Math.min(1, -this.wheelAngle / 95));
+      this._renderWheelTransform();
+      this.cb.onAnalogSteer?.(this.wheelValue);
+      this._wheelRaf = requestAnimationFrame(tick);
+    };
+    this._wheelRaf = requestAnimationFrame(tick);
+  }
+
+  _renderTiltDot() {
+    if (!this.elTiltDot) return;
+    // tiltValue: +1 left -> 12%, 0 -> 50%, -1 right -> 88%
+    const pct = 50 - this.tiltValue * 38;
+    this.elTiltDot.style.left = `${pct.toFixed(1)}%`;
+  }
+
+  _handleDeviceOrientation(e) {
+    if (this.steerMode !== 'tilt') return;
+    const angle = (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number')
+      ? window.screen.orientation.angle
+      : (typeof window.orientation === 'number' ? window.orientation : 0);
+
+    let raw = 0;
+    let sign = -1;
+    if (angle === 90) {
+      // Landscape-left (top of phone on left): tilting left gives negative beta -> +1 steer
+      raw = e.beta ?? 0;
+      sign = -1;
+    } else if (angle === -90 || angle === 270) {
+      // Landscape-right (top of phone on right): tilting left gives positive beta -> +1 steer
+      raw = e.beta ?? 0;
+      sign = 1;
+    } else if (angle === 180) {
+      raw = e.gamma ?? 0;
+      sign = 1;
+    } else {
+      raw = e.gamma ?? 0;
+      sign = -1;
+    }
+
+    this.lastTiltRaw = raw;
+    const diff = raw - this.tiltZero;
+    const dead = 2.2;
+    const maxTilt = 26 / Math.max(0.5, this.tiltSensitivity);
+    let target = 0;
+    if (Math.abs(diff) > dead) {
+      const mag = (Math.abs(diff) - dead) / Math.max(6, maxTilt - dead);
+      target = Math.max(-1, Math.min(1, sign * Math.sign(diff) * mag));
+    }
+    // Smooth low-pass filter so hand tremor doesn't jitter the car
+    this.tiltValue += (target - this.tiltValue) * 0.36;
+    this._renderTiltDot();
+    this.cb.onAnalogSteer?.(this.tiltValue);
+  }
+
+  async _enableTiltListener(fromInit = false) {
+    if (typeof window.DeviceOrientationEvent === 'undefined') {
+      this._setTiltStatus('No motion sensor detected — use Wheel/Buttons');
+      return;
+    }
+    try {
+      if (typeof window.DeviceOrientationEvent.requestPermission === 'function') {
+        if (fromInit) {
+          this._setTiltStatus('Tap Tilt again to allow motion access');
+          return;
+        }
+        const res = await window.DeviceOrientationEvent.requestPermission();
+        if (res !== 'granted') {
+          this._setTiltStatus('Motion permission denied — allow in browser');
+          return;
+        }
+      }
+      if (!this.tiltActive) {
+        window.addEventListener('deviceorientation', this._onDeviceOrient, true);
+        this.tiltActive = true;
+      }
+      this._setTiltStatus('Tilt phone left / right to steer');
+    } catch {
+      this._setTiltStatus('Motion sensor unavailable on this device');
+    }
+  }
+
+  _disableTiltListener() {
+    if (this.tiltActive) {
+      window.removeEventListener('deviceorientation', this._onDeviceOrient, true);
+      this.tiltActive = false;
+    }
+    this.tiltValue = 0;
+    this._renderTiltDot();
+  }
+
+  _setTiltStatus(msg) {
+    this.tiltStatus = msg;
+    if (this.elTiltStatus) this.elTiltStatus.textContent = msg;
+  }
+
+  setSteerMode(mode, opts = {}) {
+    if (!['buttons', 'wheel', 'tilt'].includes(mode)) mode = 'buttons';
+    this.steerMode = mode;
+    try { localStorage.setItem('apexgt_steer_mode', mode); } catch { /* ignore */ }
+
+    const label = mode === 'wheel' ? 'Wheel' : mode === 'tilt' ? 'Tilt' : 'Buttons';
+    if (this.elMenuSteerLbl) this.elMenuSteerLbl.textContent = label;
+    if (this.elTouchControls) this.elTouchControls.dataset.steerMode = mode;
+
+    this.root.querySelectorAll('[data-steer-mode]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.steerMode === mode);
+    });
+
+    const isTilt = mode === 'tilt';
+    if (this.elTiltSensRow) this.elTiltSensRow.style.display = isTilt ? 'flex' : 'none';
+    if (this.elTiltCalRow) this.elTiltCalRow.style.display = isTilt ? 'flex' : 'none';
+
+    // Reset steering output cleanly when switching modes
+    this.wheelDragging = false;
+    this.wheelAngle = 0;
+    this.wheelValue = 0;
+    this._renderWheelTransform();
+    this.cb.onSteerModeChange?.(mode);
+    this.cb.onAnalogSteer?.(0);
+
+    if (isTilt) {
+      this._enableTiltListener(!!opts.fromInit);
+    } else {
+      this._disableTiltListener();
+    }
+    if (!opts.silent) this.showToast(`Steering: ${label}`);
   }
 
   setPhotoVisible(on) {

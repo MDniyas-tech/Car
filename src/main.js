@@ -235,6 +235,12 @@ class ApexGTGame {
       onVirtualKey: (code, pressed) => {
         this.keys[code] = pressed;
       },
+      onAnalogSteer: (val) => {
+        this.analogSteer = clamp(val || 0, -1, 1);
+      },
+      onSteerModeChange: () => {
+        this.analogSteer = 0;
+      },
       onInstallApp: () => this.promptInstallPWA(),
       onToggleFullscreen: () => {
         if (!document.fullscreenElement) {
@@ -480,10 +486,12 @@ class ApexGTGame {
     const down = this.keys.KeyS || this.keys.ArrowDown ? 1 : 0;
     const left = this.keys.KeyA || this.keys.ArrowLeft ? 1 : 0;
     const right = this.keys.KeyD || this.keys.ArrowRight ? 1 : 0;
+    const keySteer = left - right;
+    const steer = keySteer !== 0 ? keySteer : (this.analogSteer || 0);
     return {
       throttle: up,
       brake: down,
-      steer: left - right, // +1 left (+yaw), -1 right (-yaw)
+      steer: clamp(steer, -1, 1), // +1 left (+yaw), -1 right (-yaw)
       handbrake: !!this.keys.Space,
       boost: !!(this.keys.ShiftLeft || this.keys.ShiftRight),
     };

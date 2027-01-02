@@ -1520,6 +1520,128 @@ body {
   pointer-events: none;
 }
 
+/* Steering mode switching (Buttons / Steering Wheel / Tilt) */
+.touch-controls [data-steer-ui] {
+  display: none;
+}
+.touch-controls[data-steer-mode="buttons"] [data-steer-ui="buttons"],
+.touch-controls:not([data-steer-mode]) [data-steer-ui="buttons"] {
+  display: flex;
+  gap: 16px;
+}
+.touch-controls[data-steer-mode="wheel"] [data-steer-ui="wheel"] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.touch-controls[data-steer-mode="tilt"] [data-steer-ui="tilt"] {
+  display: flex;
+}
+
+.steer-wheel-wrap {
+  pointer-events: none;
+  padding: 2px;
+}
+
+.steer-wheel {
+  width: 168px;
+  height: 168px;
+  border-radius: 50%;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.58));
+  will-change: transform;
+  transition: filter 0.1s ease;
+}
+
+.steer-wheel.active {
+  cursor: grabbing;
+  filter: drop-shadow(0 6px 18px rgba(56, 189, 248, 0.45));
+}
+
+.steer-wheel-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.tilt-gauge {
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: rgba(10, 14, 22, 0.62);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36);
+}
+
+.tilt-end {
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.65);
+  letter-spacing: 0.08em;
+}
+
+.tilt-track {
+  position: relative;
+  width: 108px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: visible;
+}
+
+.tilt-center-mark {
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  width: 2px;
+  height: 14px;
+  transform: translateX(-50%);
+  background: rgba(255, 255, 255, 0.55);
+  border-radius: 2px;
+}
+
+.tilt-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: #38bdf8;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.85);
+}
+
+.tilt-cal-btn {
+  margin-left: 4px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: rgba(14, 165, 233, 0.22);
+  color: #e0f2fe;
+  font-family: var(--font-display);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+}
+
+.tilt-status-txt {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
 .touch-right {
   flex-direction: column;
   align-items: flex-end;
@@ -1793,6 +1915,8 @@ body {
     padding: 0 max(18px, env(safe-area-inset-right, 18px)) 0 max(18px, env(safe-area-inset-left, 18px));
   }
   .steer-btn { width: 76px; height: 76px; }
+  .steer-wheel { width: 146px; height: 146px; }
+  .tilt-track { width: 92px; }
   .touch-left { gap: 16px; }
   .touch-right { gap: 16px; }
   .touch-row-top, .touch-row-bot { grid-template-columns: 98px 96px; gap: 16px; }
