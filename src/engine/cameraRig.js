@@ -207,7 +207,7 @@ export class CameraRig {
 
     const desiredPos = new THREE.Vector3();
     const desiredLook = new THREE.Vector3();
-    let targetFov = 58 + speedRatio * 14 + highSpeedFrac * 8.5 + (car.boosting ? 7.5 : 0) + this.fovKick;
+    let targetFov = 58 + speedRatio * 14 + highSpeedFrac * 8.5 + (car.boosting ? 11.5 : 0) + this.fovKick;
     this.fovKick = damp(this.fovKick, 0, 7.5, dt);
 
     let posRate = this.lookBehind ? 28.0 : 10.5;
@@ -215,7 +215,7 @@ export class CameraRig {
     let targetRoll = this.lookBehind ? 0 : clamp(-car.yawRate * speedRatio * 0.024, -0.052, 0.052);
 
     if (this.modeIndex === 0) {
-      const dist = this.lookBehind ? 6.8 : 6.7 + speedRatio * 1.4 + (car.boosting ? 0.65 : 0);
+      const dist = this.lookBehind ? 6.8 : 6.7 + speedRatio * 1.4 + (car.boosting ? 0.95 : 0);
       const height = this.lookBehind ? 2.2 : 2.5 + speedRatio * 0.28;
       const latOffset = this.lookBehind ? 0 : clamp(-car.lateralSpeed * 0.08, -0.8, 0.8) + car.steerInput * 0.58;
       desiredPos.set(
@@ -235,14 +235,14 @@ export class CameraRig {
     } else if (this.modeIndex === 1) {
       desiredPos.set(car.x + fx * (this.lookBehind ? -2.35 : 2.15), car.y + 0.66 + car.bounce * 0.6, car.z + fz * (this.lookBehind ? -2.35 : 2.15));
       desiredLook.set(car.x + fx * 28 * dir, car.y + 0.58, car.z + fz * 28 * dir);
-      targetFov = 66 + speedRatio * 16 + highSpeedFrac * 7 + (car.boosting ? 7 : 0) + this.fovKick;
+      targetFov = 66 + speedRatio * 16 + highSpeedFrac * 7 + (car.boosting ? 10 : 0) + this.fovKick;
       targetRoll *= 0.65;
       posRate = this.transitionTimer > 0 ? 11.0 : 48.0;
       lookRate = this.transitionTimer > 0 ? 12.0 : 48.0;
     } else if (this.modeIndex === 2) {
       desiredPos.set(car.x + fx * (this.lookBehind ? -0.95 : 0.35), car.y + 1.24 + car.bounce * 0.6, car.z + fz * (this.lookBehind ? -0.95 : 0.35));
       desiredLook.set(car.x + fx * 28 * dir, car.y + 0.94, car.z + fz * 28 * dir);
-      targetFov = 62 + speedRatio * 14 + highSpeedFrac * 6 + (car.boosting ? 6.5 : 0) + this.fovKick;
+      targetFov = 62 + speedRatio * 14 + highSpeedFrac * 6 + (car.boosting ? 9.5 : 0) + this.fovKick;
       posRate = this.transitionTimer > 0 ? 11.0 : 48.0;
       lookRate = this.transitionTimer > 0 ? 12.0 : 48.0;
     } else {
@@ -256,7 +256,7 @@ export class CameraRig {
         car.y + 1.02 + car.pitch * 3.4,
         car.z + fz * 24 * dir + rz * (this.lookBehind ? 0 : car.steerInput * 1.6)
       );
-      targetFov = 64 + speedRatio * 11 + highSpeedFrac * 5 + (car.boosting ? 6 : 0) + this.fovKick;
+      targetFov = 64 + speedRatio * 11 + highSpeedFrac * 5 + (car.boosting ? 8.5 : 0) + this.fovKick;
       posRate = this.transitionTimer > 0 ? 11.0 : 48.0;
       lookRate = this.transitionTimer > 0 ? 12.0 : 48.0;
     }

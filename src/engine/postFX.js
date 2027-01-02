@@ -444,8 +444,8 @@ export class PostFXPipeline {
     // 2. Update Radial Motion Blur & Chromatic Aberration based on vehicle velocity
     if (this.features.motionBlur && isRacing) {
       const speedNorm = Math.max(0, Math.min(1.2, (speedKmh - 95) / 235));
-      const strength = speedNorm * 0.048 + (boosting ? 0.036 : 0.0);
-      const chroma = Math.max(0, (speedKmh - 190) / 160) * 0.0085 + (boosting ? 0.009 : 0.0);
+      const strength = speedNorm * 0.048 + (boosting ? 0.054 : 0.0);
+      const chroma = Math.max(0, (speedKmh - 190) / 160) * 0.0085 + (boosting ? 0.0135 : 0.0);
       this.motionBlurPass.uniforms.uStrength.value +=
         (strength - this.motionBlurPass.uniforms.uStrength.value) * 0.14;
       this.motionBlurPass.uniforms.uChroma.value +=

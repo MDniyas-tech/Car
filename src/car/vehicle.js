@@ -71,6 +71,8 @@ export class Vehicle {
     this.colorHex = 0xff4a2e;
     this.skidCooldown = 0;
     this.smokeCooldown = 0;
+    this.nitroTrailCooldown = 0;
+    this._wasBoosting = false;
     this.onWallImpact = null;
   }
 
@@ -512,6 +514,28 @@ export class Vehicle {
     // Wrong way detection
     const headingDot = nfx * afterSample.tangent.x + nfz * afterSample.tangent.z;
     this.wrongWay = headingDot < -0.35 && this.speedKmh > 12;
+
+    // Emit NFS Heat / Crew 2 electric-cyan Nitrous sparks & ionized vapor streaks behind twin pipes
+    if (this.nitroTrailCooldown > 0) this.nitroTrailCooldown -= dt;
+    if (this.boosting && vfx) {
+      const freshIgnite = !this._wasBoosting;
+      if (freshIgnite || this.nitroTrailCooldown <= 0) {
+        this.nitroTrailCooldown = 0.032;
+        [-0.22, 0.22].forEach((px) => {
+          vfx.emitNitroTrail(
+            this.x - nfx * 2.52 + nrx * px,
+            this.y + 0.62,
+            this.z - nfz * 2.52 + nrz * px,
+            -nfx,
+            -nfz,
+            this.vx,
+            this.vz,
+            freshIgnite
+          );
+        });
+      }
+    }
+    this._wasBoosting = this.boosting;
 
     // Lap counting & continuous race progress
     this.prevProgressNorm = this.progressNorm;

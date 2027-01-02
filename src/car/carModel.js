@@ -643,24 +643,154 @@ export function createCarModel(options = {}) {
     bodyTilt.add(inner);
   });
 
-  // Exhaust backfire flames (aligned to high-mounted twin exhausts!)
+  // === NFS HEAT / THE CREW 2 TWIN NITROUS AFTERBURNERS + WARM SHIFT BACKFIRES ===
   const flameGroup = new THREE.Group();
-  const flameMat = new THREE.MeshBasicMaterial({
-    color: 0x38bdf8,
+  bodyTilt.add(flameGroup);
+
+  // Separate group for electric-cyan multi-layer Nitrous plasma jets
+  const nitroGroup = new THREE.Group();
+  nitroGroup.visible = false;
+  flameGroup.add(nitroGroup);
+
+  const nitroOuterMat = new THREE.MeshBasicMaterial({
+    color: 0x1d4ed8,
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.44,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const nitroMidMat = new THREE.MeshBasicMaterial({
+    color: 0x00d9ff,
+    transparent: true,
+    opacity: 0.88,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const nitroCoreMat = new THREE.MeshBasicMaterial({
+    color: 0xf0feff,
+    transparent: true,
+    opacity: 0.98,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
-  const flameGeo = new THREE.ConeGeometry(0.088, 0.68, 8);
-  flameGeo.rotateX(-Math.PI / 2);
-  [-0.22, 0.22].forEach((fx) => {
-    const flame = new THREE.Mesh(flameGeo, flameMat);
-    flame.position.set(fx, 0.62, -2.78);
-    flameGroup.add(flame);
+  const nitroVioletMat = new THREE.MeshBasicMaterial({
+    color: 0x7c3aed,
+    transparent: true,
+    opacity: 0.72,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
   });
-  flameGroup.visible = false;
-  bodyTilt.add(flameGroup);
+  const nitroDiamondMat = new THREE.MeshBasicMaterial({
+    color: 0xdff9ff,
+    transparent: true,
+    opacity: 0.95,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+
+  // Base geometry oriented backward along -Z from pipe exit
+  const nOuterGeo = new THREE.ConeGeometry(0.165, 2.08, 12, 1, true);
+  nOuterGeo.translate(0, 1.04, 0);
+  nOuterGeo.rotateX(-Math.PI / 2);
+
+  const nMidGeo = new THREE.ConeGeometry(0.105, 1.64, 12, 1, true);
+  nMidGeo.translate(0, 0.82, 0);
+  nMidGeo.rotateX(-Math.PI / 2);
+
+  const nCoreGeo = new THREE.ConeGeometry(0.052, 1.06, 10);
+  nCoreGeo.translate(0, 0.53, 0);
+  nCoreGeo.rotateX(-Math.PI / 2);
+
+  const nVioletGeo = new THREE.ConeGeometry(0.072, 0.28, 10);
+  nVioletGeo.translate(0, 0.14, 0);
+  nVioletGeo.rotateX(-Math.PI / 2);
+
+  const nDiamondGeo = new THREE.OctahedronGeometry(0.068, 1);
+  nDiamondGeo.scale(0.85, 0.85, 1.95);
+
+  const nitroPipeJets = [];
+  const nitroFlares = [];
+  const nitroDiamonds = [];
+  [-0.22, 0.22].forEach((fx) => {
+    const jet = new THREE.Group();
+    jet.position.set(fx, 0.62, -2.47);
+    jet.add(new THREE.Mesh(nOuterGeo, nitroOuterMat));
+    jet.add(new THREE.Mesh(nMidGeo, nitroMidMat));
+    jet.add(new THREE.Mesh(nCoreGeo, nitroCoreMat));
+    const baseRim = new THREE.Mesh(nVioletGeo, nitroVioletMat);
+    baseRim.position.z = 0.04;
+    jet.add(baseRim);
+    nitroGroup.add(jet);
+    nitroPipeJets.push(jet);
+
+    // 3 Mach shock-diamond beads pulsing along exhaust plume axis
+    for (let d = 0; d < 3; d++) {
+      const dia = new THREE.Mesh(nDiamondGeo, nitroDiamondMat);
+      dia.position.set(fx, 0.62, -2.74 - d * 0.36);
+      nitroGroup.add(dia);
+      nitroDiamonds.push({ mesh: dia, pipeIdx: fx < 0 ? 0 : 1, idx: d, baseZ: -2.74 - d * 0.36 });
+    }
+
+    // Blazing muzzle flare right at titanium pipe exit
+    const flare = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: sharedGlowTex,
+        color: 0x38e8ff,
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    flare.position.set(fx, 0.62, -2.51);
+    flare.scale.set(0.75, 0.75, 1);
+    nitroGroup.add(flare);
+    nitroFlares.push(flare);
+  });
+
+  // Electric-blue rear diffuser & wet-road bounce light while Nitrous fires (player car)
+  const nitroLight = isPlayer ? new THREE.PointLight(0x0ea5e9, 0.0, 14.5, 1.55) : null;
+  if (nitroLight) {
+    nitroLight.position.set(0, 0.54, -2.98);
+    bodyTilt.add(nitroLight);
+  }
+
+  // Separate group for crisp warm orange-amber gear-shift backfire pops
+  const backfireGroup = new THREE.Group();
+  const backfireOuterMat = new THREE.MeshBasicMaterial({
+    color: 0xff6a1a,
+    transparent: true,
+    opacity: 0.88,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const backfireCoreMat = new THREE.MeshBasicMaterial({
+    color: 0xfff3c4,
+    transparent: true,
+    opacity: 0.95,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const bfOuterGeo = new THREE.ConeGeometry(0.082, 0.62, 8);
+  bfOuterGeo.translate(0, 0.31, 0);
+  bfOuterGeo.rotateX(-Math.PI / 2);
+  const bfCoreGeo = new THREE.ConeGeometry(0.04, 0.36, 8);
+  bfCoreGeo.translate(0, 0.18, 0);
+  bfCoreGeo.rotateX(-Math.PI / 2);
+  [-0.22, 0.22].forEach((fx) => {
+    const bf = new THREE.Group();
+    bf.position.set(fx, 0.62, -2.47);
+    bf.add(new THREE.Mesh(bfOuterGeo, backfireOuterMat));
+    bf.add(new THREE.Mesh(bfCoreGeo, backfireCoreMat));
+    backfireGroup.add(bf);
+  });
+  backfireGroup.visible = false;
+  flameGroup.add(backfireGroup);
+
+  let wasBoosting = false;
+  let nitroIgnitePulse = 0;
 
   // === SLIM FORGED-CARBON ALA ACTIVE REAR WING (Huracan Performante gooseneck style) ===
   [-0.44, 0.44].forEach((wx) => {
@@ -985,12 +1115,52 @@ export function createCarModel(options = {}) {
     taillightMat.emissiveIntensity = isBraking ? 5.6 : 1.45;
     brakeDiscMat.emissiveIntensity = (state.brakeHeat || 0) * 3.4;
 
-    const flameOn = state.flameTimer > 0 || state.boosting;
-    flameGroup.visible = flameOn;
-    if (flameOn) {
-      const flick = 0.75 + Math.random() * 0.75;
-      flameGroup.scale.set(1, 1, state.boosting ? 1.75 * flick : flick);
-      flameMat.color.setHex(state.boosting ? 0x38bdf8 : 0xff7b29);
+    const boosting = !!state.boosting;
+    if (boosting && !wasBoosting) {
+      nitroIgnitePulse = 1.0; // Explosive NFS Heat ignition flash!
+    }
+    wasBoosting = boosting;
+    if (nitroIgnitePulse > 0) {
+      nitroIgnitePulse = Math.max(0, nitroIgnitePulse - dt * 5.2);
+    }
+
+    const backfireOn = !boosting && state.flameTimer > 0;
+    nitroGroup.visible = boosting;
+    backfireGroup.visible = backfireOn;
+
+    if (boosting) {
+      const tNow = performance.now() * 0.001;
+      const surge = 1.0 + nitroIgnitePulse * 0.65;
+      nitroPipeJets.forEach((jet, ji) => {
+        const flick = 0.88 + Math.random() * 0.26 + Math.sin(tNow * 68 + ji * 2.4) * 0.1;
+        const w = (0.94 + Math.random() * 0.16) * (1.0 + nitroIgnitePulse * 0.35);
+        jet.scale.set(w, w, flick * surge);
+      });
+      nitroDiamonds.forEach((nd) => {
+        const wave = 0.5 + 0.5 * Math.sin(tNow * 54 - nd.idx * 2.1 + nd.pipeIdx * 1.4);
+        const s = (1.15 - nd.idx * 0.22) * (0.72 + wave * 0.55) * (1.0 + nitroIgnitePulse * 0.45);
+        nd.mesh.scale.set(s * 0.85, s * 0.85, s * 1.25);
+        nd.mesh.position.z = nd.baseZ - wave * 0.18 - nitroIgnitePulse * 0.26;
+      });
+      nitroFlares.forEach((fl, fi) => {
+        const fs = (0.82 + Math.random() * 0.28 + nitroIgnitePulse * 0.95);
+        fl.scale.set(fs * 1.15, fs * 0.95, 1);
+        fl.material.opacity = Math.min(1, 0.78 + Math.random() * 0.22);
+        fl.material.color.setHex(fi === 0 && Math.random() > 0.75 ? 0xe0f9ff : 0x38e8ff);
+      });
+      nitroOuterMat.opacity = 0.38 + Math.random() * 0.14;
+      nitroMidMat.opacity = 0.78 + Math.random() * 0.2;
+      nitroDiamondMat.opacity = 0.82 + Math.random() * 0.18;
+      if (nitroLight) {
+        const baseI = isNightRef ? 24 : 15;
+        nitroLight.intensity = baseI * (0.85 + Math.random() * 0.3) + nitroIgnitePulse * 22;
+      }
+    } else {
+      if (nitroLight) nitroLight.intensity = 0;
+      if (backfireOn) {
+        const flick = 0.75 + Math.random() * 0.75;
+        backfireGroup.scale.set(1, 1, flick);
+      }
     }
   }
 

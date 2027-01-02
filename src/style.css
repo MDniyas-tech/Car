@@ -112,14 +112,28 @@ body {
   z-index: 2;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.12s ease-out;
+  transition: opacity 0.14s ease-out, box-shadow 0.16s ease-out;
   background: radial-gradient(
     ellipse at center,
-    transparent 42%,
-    rgba(255, 255, 255, 0.04) 70%,
-    rgba(56, 189, 248, 0.18) 100%
+    transparent 46%,
+    rgba(255, 255, 255, 0.03) 74%,
+    rgba(56, 189, 248, 0.14) 100%
   );
-  box-shadow: inset 0 0 110px rgba(0, 0, 0, 0.55);
+  box-shadow: inset 0 0 110px rgba(0, 0, 0, 0.52);
+}
+
+#speed-lines.nitro-active {
+  background:
+    radial-gradient(
+      ellipse at center,
+      transparent 40%,
+      rgba(0, 212, 255, 0.08) 68%,
+      rgba(37, 99, 235, 0.34) 92%,
+      rgba(124, 58, 237, 0.44) 100%
+    );
+  box-shadow:
+    inset 0 0 120px rgba(0, 186, 255, 0.34),
+    inset 0 0 220px rgba(14, 165, 233, 0.16);
 }
 
 #hud-root {

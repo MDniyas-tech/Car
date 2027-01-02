@@ -708,6 +708,7 @@ export class RaceHUD {
     if (mode !== 'countdown') this.elLightsWrap.classList.remove('visible');
     if (mode !== 'racing') {
       this.elSpeedLines.style.opacity = '0';
+      this.elSpeedLines.classList.remove('nitro-active');
     }
   }
 
@@ -824,9 +825,10 @@ export class RaceHUD {
     this.elSlipstream.classList.toggle('visible', player.slipstreaming);
     if (this.elDriftTag) this.elDriftTag.classList.toggle('visible', !!player.drifting && player.speedKmh > 18);
 
-    // Subtle speed vignette when screaming past 230 km/h or using DRS boost
-    const warp = Math.max(0, (player.speedKmh - 210) / 130) + (player.boosting ? 0.35 : 0);
-    this.elSpeedLines.style.opacity = String(Math.min(0.9, warp));
+    // Electric-cyan NFS Heat / Crew 2 tunnel glow during Nitrous boost or extreme speed
+    const warp = Math.max(0, (player.speedKmh - 210) / 130) + (player.boosting ? 0.55 : 0);
+    this.elSpeedLines.style.opacity = String(Math.min(0.95, warp));
+    this.elSpeedLines.classList.toggle('nitro-active', !!player.boosting);
 
     // Update minimap car markers
     if (this.mapTransform) {
