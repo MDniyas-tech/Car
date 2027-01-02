@@ -870,11 +870,8 @@ export function createCarModel(options = {}) {
     }
   });
 
-  // Wide rear diffuser cyan bloom halo & clean supersonic shock ring on ignition (player car, zero sparkles!)
+  // Wide rear diffuser cyan bloom halo (player car, zero shock ring / sparkles!)
   let nitroWash = null;
-  let nitroShockRing = null;
-  let nitroShockMat = null;
-  let nitroShockT = 1.0;
   if (isPlayer) {
     nitroWash = new THREE.Sprite(
       new THREE.SpriteMaterial({
@@ -889,18 +886,6 @@ export function createCarModel(options = {}) {
     nitroWash.position.set(0, 0.56, -2.62);
     nitroWash.scale.set(2.4, 1.18, 1);
     nitroGroup.add(nitroWash);
-
-    nitroShockMat = new THREE.MeshBasicMaterial({
-      color: 0x7ce8ff,
-      transparent: true,
-      opacity: 0.0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    nitroShockRing = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.032, 8, 28), nitroShockMat);
-    nitroShockRing.position.set(0, 0.62, -2.58);
-    nitroShockRing.visible = false;
-    bodyTilt.add(nitroShockRing);
   }
 
   // Smooth electric-blue rear diffuser & wet-road bounce light while Nitrous fires (player car)
@@ -1272,25 +1257,10 @@ export function createCarModel(options = {}) {
     const boosting = !!state.boosting;
     if (boosting && !wasBoosting) {
       nitroIgnitePulse = 1.0; // Clean explosive ignition surge!
-      if (nitroShockRing) {
-        nitroShockT = 0.0;
-        nitroShockRing.visible = true;
-      }
     }
     wasBoosting = boosting;
     if (nitroIgnitePulse > 0) {
       nitroIgnitePulse = Math.max(0, nitroIgnitePulse - dt * 4.2);
-    }
-
-    // Supersonic expanding ignition shock ring (zero sparkles, pure clean wave)
-    if (nitroShockRing && nitroShockT < 1.0) {
-      nitroShockT = Math.min(1.0, nitroShockT + dt * 3.5);
-      const ease = 1 - Math.pow(1 - nitroShockT, 2.4);
-      const s = 1.0 + ease * 5.2;
-      nitroShockRing.scale.set(s * 1.18, s * 0.88, 1);
-      nitroShockRing.position.z = -2.58 - ease * 2.1;
-      nitroShockMat.opacity = (1 - nitroShockT) * 0.85;
-      if (nitroShockT >= 1.0) nitroShockRing.visible = false;
     }
 
     const backfireOn = !boosting && state.flameTimer > 0;
