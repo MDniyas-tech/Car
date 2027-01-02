@@ -258,9 +258,24 @@ export class RaceHUD {
               <button class="touch-btn action-btn drs-btn" data-key="ShiftLeft" aria-label="DRS Boost">DRS</button>
               <button class="touch-btn action-btn drift-btn" data-key="Space" aria-label="Drift">DRIFT</button>
             </div>
-            <div class="touch-row-bot">
-              <button class="touch-btn pedal-btn brk-btn" data-key="KeyS" aria-label="Brake or Reverse">BRK</button>
-              <button class="touch-btn pedal-btn gas-btn" data-key="KeyW" aria-label="Accelerate">GAS</button>
+            <div class="touch-row-bot touch-pedals">
+              <button class="touch-btn race-pedal brk-pedal" data-key="KeyS" aria-label="Brake or Reverse Pedal">
+                <span class="pedal-face">
+                  <span class="pedal-slot"></span>
+                  <span class="pedal-slot"></span>
+                  <span class="pedal-slot"></span>
+                </span>
+                <span class="pedal-lbl">BRAKE</span>
+              </button>
+              <button class="touch-btn race-pedal gas-pedal" data-key="KeyW" aria-label="Accelerator Gas Pedal">
+                <span class="pedal-face">
+                  <span class="pedal-slot"></span>
+                  <span class="pedal-slot"></span>
+                  <span class="pedal-slot"></span>
+                  <span class="pedal-slot"></span>
+                </span>
+                <span class="pedal-lbl">GAS</span>
+              </button>
             </div>
           </div>
         </div>

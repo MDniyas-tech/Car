@@ -1433,28 +1433,99 @@ body {
   font-size: 1.85rem;
 }
 
-.pedal-btn {
-  width: 76px;
+.touch-pedals {
+  align-items: flex-end;
+  gap: 14px;
+  perspective: 260px;
+}
+
+.race-pedal {
+  position: relative;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 10px 8px 8px;
+  border-radius: 10px 10px 14px 14px;
+  transform-origin: bottom center;
+  transform: rotateX(-6deg);
+  transition: transform 0.07s ease, filter 0.08s ease, box-shadow 0.08s ease;
+  background:
+    repeating-linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.08) 0px,
+      rgba(255, 255, 255, 0.08) 2px,
+      rgba(0, 0, 0, 0.22) 3px,
+      rgba(0, 0, 0, 0.22) 5px
+    ),
+    linear-gradient(170deg, rgba(165, 175, 190, 0.48) 0%, rgba(56, 65, 78, 0.72) 55%, rgba(22, 27, 36, 0.88) 100%);
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.35),
+    inset 0 -4px 8px rgba(0, 0, 0, 0.6),
+    0 10px 22px rgba(0, 0, 0, 0.48);
+}
+
+.gas-pedal {
+  width: 66px;
+  height: 112px;
+  border: 1.5px solid rgba(52, 211, 153, 0.72);
+  color: #a7f3d0;
+}
+
+.brk-pedal {
+  width: 78px;
   height: 82px;
-  font-size: 0.85rem;
+  border: 1.5px solid rgba(248, 113, 113, 0.75);
+  color: #fecaca;
+}
+
+.pedal-face {
+  width: 100%;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  align-items: center;
+  padding: 2px 4px;
+}
+
+.pedal-slot {
+  width: 74%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(9, 12, 18, 0.76);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.9), 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+.pedal-lbl {
+  font-family: var(--font-display);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+
+.race-pedal.pressed {
+  transform: rotateX(22deg) translateY(5px) scale(0.97);
+  filter: brightness(1.3);
+}
+
+.gas-pedal.pressed {
+  border-color: #34d399;
+  box-shadow:
+    inset 0 0 16px rgba(52, 211, 153, 0.48),
+    0 2px 8px rgba(16, 185, 129, 0.45);
+}
+
+.brk-pedal.pressed {
+  border-color: #ef4444;
+  box-shadow:
+    inset 0 0 16px rgba(239, 68, 68, 0.52),
+    0 2px 8px rgba(239, 68, 68, 0.45);
 }
 
 .action-btn {
   width: 76px;
-  height: 48px;
+  height: 44px;
   font-size: 0.72rem;
-}
-
-.gas-btn {
-  border-color: rgba(52, 211, 153, 0.55);
-  background: rgba(16, 185, 129, 0.20);
-  color: #d1fae5;
-}
-
-.brk-btn {
-  border-color: rgba(248, 113, 113, 0.55);
-  background: rgba(239, 68, 68, 0.20);
-  color: #fee2e2;
 }
 
 .drift-btn {
