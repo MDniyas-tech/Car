@@ -985,36 +985,36 @@ export function createPineFoliageTexture() {
 
   ctx.clearRect(0, 0, s, s);
 
-  const boughs = 11;
+  const boughs = 20;
   for (let b = 0; b < boughs; b++) {
-    const baseAngle = (b / boughs) * Math.PI * 2 + (rand() - 0.5) * 0.25;
-    const len = 84 + rand() * 34;
+    const baseAngle = (b / boughs) * Math.PI * 2 + (rand() - 0.5) * 0.22;
+    const len = 92 + rand() * 32;
 
     // Woody inner twig stem
-    ctx.strokeStyle = '#3b2b1e';
-    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#332418';
+    ctx.lineWidth = 4.5;
     ctx.beginPath();
     ctx.moveTo(cx, cy);
     ctx.lineTo(cx + Math.cos(baseAngle) * len * 0.72, cy + Math.sin(baseAngle) * len * 0.72);
     ctx.stroke();
 
-    // Feathery radiating pine needle fronds along each bough
-    const steps = 22;
-    for (let i = 2; i < steps; i++) {
+    // Lush feathery radiating pine needle fronds along each bough
+    const steps = 26;
+    for (let i = 1; i < steps; i++) {
       const t = i / steps;
       const px = cx + Math.cos(baseAngle) * len * t;
       const py = cy + Math.sin(baseAngle) * len * t;
-      const spread = (1 - t * 0.55) * 26;
+      const spread = (1 - t * 0.42) * 32;
 
       [-1, 1].forEach((side) => {
-        const na = baseAngle + side * (0.65 + (rand() - 0.5) * 0.3);
-        const nl = spread * (0.65 + rand() * 0.45);
-        // Dark shadowed inner base -> brighter sunlit green outer tips
-        const gCol = Math.round(48 + t * 56 + rand() * 24);
-        const rCol = Math.round(24 + t * 32 + rand() * 14);
-        const bCol = Math.round(22 + t * 18 + rand() * 12);
+        const na = baseAngle + side * (0.58 + (rand() - 0.5) * 0.34);
+        const nl = spread * (0.68 + rand() * 0.46);
+        // Deep shadowed conifer interior -> warm sunlit olive-emerald outer needle tips
+        const gCol = Math.round(44 + t * 62 + rand() * 26);
+        const rCol = Math.round(20 + t * 34 + rand() * 14);
+        const bCol = Math.round(18 + t * 18 + rand() * 12);
         ctx.strokeStyle = `rgb(${rCol},${gCol},${bCol})`;
-        ctx.lineWidth = 4.2 + (1 - t) * 2.5;
+        ctx.lineWidth = 5.0 + (1 - t) * 2.8;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(px, py);
@@ -1024,13 +1024,13 @@ export function createPineFoliageTexture() {
     }
   }
 
-  // Dense dark core tuft around trunk attachment
-  for (let i = 0; i < 42; i++) {
+  // Full dense shaded interior crown core so trunks never look bare or sparse
+  for (let i = 0; i < 84; i++) {
     const a = rand() * Math.PI * 2;
-    const d = rand() * 24;
-    ctx.fillStyle = rand() > 0.4 ? '#1e4226' : '#2a5630';
+    const d = rand() * 44;
+    ctx.fillStyle = rand() > 0.4 ? '#1d3f22' : '#29542d';
     ctx.beginPath();
-    ctx.ellipse(cx + Math.cos(a) * d, cy + Math.sin(a) * d, 9, 5, a, 0, Math.PI * 2);
+    ctx.ellipse(cx + Math.cos(a) * d, cy + Math.sin(a) * d, 13, 8, a, 0, Math.PI * 2);
     ctx.fill();
   }
 

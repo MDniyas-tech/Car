@@ -847,12 +847,14 @@ export class RaceTrack {
       trunk.rotation.z = lean;
       trunk.castShadow = true;
       pGroup.add(trunk);
-      for (let f = 0; f < 6; f++) {
-        const fa = (f / 6) * Math.PI * 2 + rand() * 0.3;
-        const frond = new THREE.Mesh(new THREE.ConeGeometry(0.95, 4.4, 4, 1, false), palmLeafMat);
-        frond.position.set(-Math.sin(lean) * h * 0.5, h * 0.95, 0);
-        frond.rotation.set(1.18, fa, 0);
-        frond.scale.set(0.7, 1, 0.22);
+      // Double-tiered arching oasis palm canopy (10 lush fronds!)
+      for (let f = 0; f < 10; f++) {
+        const upper = f >= 5;
+        const fa = ((f % 5) / 5) * Math.PI * 2 + (upper ? 0.62 : 0) + rand() * 0.25;
+        const frond = new THREE.Mesh(new THREE.ConeGeometry(1.05, upper ? 4.1 : 4.9, 5, 1, false), palmLeafMat);
+        frond.position.set(-Math.sin(lean) * h * 0.5, h * (upper ? 0.99 : 0.93), 0);
+        frond.rotation.set(upper ? 0.92 : 1.32, fa, 0);
+        frond.scale.set(0.76, 1, 0.22);
         pGroup.add(frond);
       }
       this.scene.add(pGroup);
@@ -1154,14 +1156,14 @@ export class RaceTrack {
       metalness: 0.0,
     });
 
-    // Subtle drooping dish cone geometry for each branch bough layer (alpha-cutout feathery needles!)
-    const tierGeo = new THREE.ConeGeometry(4.2, 1.55, 10, 1, true);
+    // Lush drooping dish-cone geometry for overlapping conifer branch layers (alpha-cutout feathery needles!)
+    const tierGeo = new THREE.ConeGeometry(4.45, 2.35, 12, 1, true);
     const tierMat = this._applyFoliageSSS(
       new THREE.MeshStandardMaterial({
         map: pineTex,
-        alphaTest: 0.34,
+        alphaTest: 0.24,
         side: THREE.DoubleSide,
-        roughness: 0.84,
+        roughness: 0.86,
         metalness: 0.0,
       }),
       0xa2d464,
@@ -1169,7 +1171,7 @@ export class RaceTrack {
       0.56
     );
 
-    const tiers = 5;
+    const tiers = 9;
     const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
     const boughInst = new THREE.InstancedMesh(tierGeo, tierMat, treeCount * tiers);
     trunks.castShadow = true;
@@ -1178,7 +1180,7 @@ export class RaceTrack {
 
     const dummy = new THREE.Object3D();
     const color = new THREE.Color();
-    const tints = [0x92a892, 0xa2b698, 0x869e8a, 0xb0bd9c, 0x7c9680];
+    const tints = [0x4c6e46, 0x5c7f4e, 0x3f613f, 0x678854, 0x38573b];
 
     let placed = 0;
     let bIdx = 0;
@@ -1220,20 +1222,21 @@ export class RaceTrack {
       const baseTint = tints[Math.floor(rand() * tints.length)];
       for (let t = 0; t < tiers; t++) {
         const frac = t / (tiers - 1);
-        const radiusScale = (1.12 - frac * 0.68) * sc;
-        const heightY = y + (3.8 + frac * 7.8) * sc;
+        // Natural lush bell-tapered conifer profile narrowing to a sharp organic crown tip
+        const radiusScale = Math.max(0.24, (1.18 - Math.pow(frac, 0.92) * 0.94)) * (0.94 + rand() * 0.14) * sc;
+        const heightY = y + (2.8 + frac * 10.2) * sc;
         dummy.position.set(
           x + leanZ * (heightY - y) * 0.5,
           heightY,
           z - leanX * (heightY - y) * 0.5
         );
-        dummy.rotation.set(leanX + (rand() - 0.5) * 0.08, yaw + t * 1.17 + rand() * 0.35, leanZ + (rand() - 0.5) * 0.08);
-        dummy.scale.set(radiusScale, (1.15 - frac * 0.25) * sc, radiusScale);
+        dummy.rotation.set(leanX + (rand() - 0.5) * 0.09, yaw + t * 1.17 + rand() * 0.42, leanZ + (rand() - 0.5) * 0.09);
+        dummy.scale.set(radiusScale, (1.28 - frac * 0.22) * sc, radiusScale);
         dummy.updateMatrix();
         boughInst.setMatrixAt(bIdx, dummy.matrix);
 
-        // Brighter sunlit top tiers, darker cool shaded bottom boughs
-        color.setHex(baseTint).multiplyScalar(0.76 + frac * 0.38);
+        // Deep shaded forest-green base rising to bright sunlit olive-emerald crown
+        color.setHex(baseTint).multiplyScalar(0.68 + frac * 0.56);
         boughInst.setColorAt(bIdx, color);
         bIdx++;
       }
