@@ -217,56 +217,6 @@ export class RaceVFX {
     this.fireFlashTimer = this.fireFlashMax;
   }
 
-  /**
-   * Emits electric-cyan / neon-blue Nitrous exhaust sparks & speed streaks (NFS Heat / The Crew 2 style).
-   * Reuses pooled spark & streak buffers for zero extra draw calls.
-   */
-  emitNitroTrail(x, y, z, backX, backZ, carVx, carVz, burst = false) {
-    const sparkCount = burst ? 8 : 2;
-    for (let i = 0; i < sparkCount; i++) {
-      const idx = this.sCursor;
-      this.sCursor = (this.sCursor + 1) % this.maxSparks;
-      const sd = this.sparkData[idx];
-      sd.active = true;
-      sd.nitro = true;
-      sd.age = 0;
-      sd.life = (burst ? 0.24 : 0.16) + Math.random() * 0.14;
-      const jet = (burst ? 20 : 13) + Math.random() * 10;
-      sd.vel.set(
-        carVx * 0.35 + backX * jet + (Math.random() - 0.5) * (burst ? 4.8 : 2.2),
-        (Math.random() - 0.35) * (burst ? 3.2 : 1.5),
-        carVz * 0.35 + backZ * jet + (Math.random() - 0.5) * (burst ? 4.8 : 2.2)
-      );
-      this.sparkPositions[idx * 3] = x + (Math.random() - 0.5) * 0.1;
-      this.sparkPositions[idx * 3 + 1] = y + (Math.random() - 0.5) * 0.08;
-      this.sparkPositions[idx * 3 + 2] = z + (Math.random() - 0.5) * 0.1;
-      this.sparkColors[idx * 3] = 0.75;
-      this.sparkColors[idx * 3 + 1] = 0.98;
-      this.sparkColors[idx * 3 + 2] = 1.0;
-    }
-    this.sparkGeo.attributes.position.needsUpdate = true;
-    this.sparkGeo.attributes.color.needsUpdate = true;
-
-    const streakCount = burst ? 5 : 2;
-    for (let i = 0; i < streakCount; i++) {
-      const idx = this.fireCursor;
-      this.fireCursor = (this.fireCursor + 1) % this.maxFireStreaks;
-      const st = this.fireData[idx];
-      st.active = true;
-      st.nitro = true;
-      st.age = 0;
-      st.life = (burst ? 0.19 : 0.13) + Math.random() * 0.08;
-      st.groundY = y - 0.52;
-      const jet = (burst ? 26 : 19) + Math.random() * 12;
-      st.x = x + (Math.random() - 0.5) * 0.1;
-      st.y = y + (Math.random() - 0.5) * 0.08;
-      st.z = z + (Math.random() - 0.5) * 0.1;
-      st.vx = carVx * 0.4 + backX * jet + (Math.random() - 0.5) * (burst ? 4.2 : 1.8);
-      st.vy = (Math.random() - 0.4) * (burst ? 2.2 : 0.9);
-      st.vz = carVz * 0.4 + backZ * jet + (Math.random() - 0.5) * (burst ? 4.2 : 1.8);
-    }
-  }
-
   addSkidMark(x, y, z, yaw, len = 0.95) {
     this.dummy.position.set(x, y + 0.03, z);
     this.dummy.rotation.set(0, yaw, 0);

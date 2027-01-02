@@ -643,119 +643,269 @@ export function createCarModel(options = {}) {
     bodyTilt.add(inner);
   });
 
-  // === NFS HEAT / THE CREW 2 TWIN NITROUS AFTERBURNERS + WARM SHIFT BACKFIRES ===
+  // === AAA SHADER-DRIVEN NITROUS AFTERBURNER PLUMES (NFS HEAT / THE CREW 2 STYLE, ZERO SPARKLES) ===
   const flameGroup = new THREE.Group();
   bodyTilt.add(flameGroup);
 
-  // Separate group for electric-cyan multi-layer Nitrous plasma jets
   const nitroGroup = new THREE.Group();
   nitroGroup.visible = false;
   flameGroup.add(nitroGroup);
 
-  const nitroOuterMat = new THREE.MeshBasicMaterial({
-    color: 0x1d4ed8,
-    transparent: true,
-    opacity: 0.44,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const nitroMidMat = new THREE.MeshBasicMaterial({
-    color: 0x00d9ff,
-    transparent: true,
-    opacity: 0.88,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const nitroCoreMat = new THREE.MeshBasicMaterial({
-    color: 0xf0feff,
-    transparent: true,
-    opacity: 0.98,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const nitroVioletMat = new THREE.MeshBasicMaterial({
-    color: 0x7c3aed,
-    transparent: true,
-    opacity: 0.72,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const nitroDiamondMat = new THREE.MeshBasicMaterial({
-    color: 0xdff9ff,
-    transparent: true,
-    opacity: 0.95,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
+  const nitroVert = /* glsl */ `
+    uniform float uTime;
+    uniform float uIgnite;
+    uniform float uSeed;
+    varying vec2 vUv;
+    varying vec3 vNrm;
+    varying vec3 vView;
 
-  // Base geometry oriented backward along -Z from pipe exit
-  const nOuterGeo = new THREE.ConeGeometry(0.165, 2.08, 12, 1, true);
-  nOuterGeo.translate(0, 1.04, 0);
-  nOuterGeo.rotateX(-Math.PI / 2);
-
-  const nMidGeo = new THREE.ConeGeometry(0.105, 1.64, 12, 1, true);
-  nMidGeo.translate(0, 0.82, 0);
-  nMidGeo.rotateX(-Math.PI / 2);
-
-  const nCoreGeo = new THREE.ConeGeometry(0.052, 1.06, 10);
-  nCoreGeo.translate(0, 0.53, 0);
-  nCoreGeo.rotateX(-Math.PI / 2);
-
-  const nVioletGeo = new THREE.ConeGeometry(0.072, 0.28, 10);
-  nVioletGeo.translate(0, 0.14, 0);
-  nVioletGeo.rotateX(-Math.PI / 2);
-
-  const nDiamondGeo = new THREE.OctahedronGeometry(0.068, 1);
-  nDiamondGeo.scale(0.85, 0.85, 1.95);
-
-  const nitroPipeJets = [];
-  const nitroFlares = [];
-  const nitroDiamonds = [];
-  [-0.22, 0.22].forEach((fx) => {
-    const jet = new THREE.Group();
-    jet.position.set(fx, 0.62, -2.47);
-    jet.add(new THREE.Mesh(nOuterGeo, nitroOuterMat));
-    jet.add(new THREE.Mesh(nMidGeo, nitroMidMat));
-    jet.add(new THREE.Mesh(nCoreGeo, nitroCoreMat));
-    const baseRim = new THREE.Mesh(nVioletGeo, nitroVioletMat);
-    baseRim.position.z = 0.04;
-    jet.add(baseRim);
-    nitroGroup.add(jet);
-    nitroPipeJets.push(jet);
-
-    // 3 Mach shock-diamond beads pulsing along exhaust plume axis
-    for (let d = 0; d < 3; d++) {
-      const dia = new THREE.Mesh(nDiamondGeo, nitroDiamondMat);
-      dia.position.set(fx, 0.62, -2.74 - d * 0.36);
-      nitroGroup.add(dia);
-      nitroDiamonds.push({ mesh: dia, pipeIdx: fx < 0 ? 0 : 1, idx: d, baseZ: -2.74 - d * 0.36 });
+    float hash(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+    }
+    float vnoise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(
+        mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+        mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+        f.y
+      );
     }
 
-    // Blazing muzzle flare right at titanium pipe exit
+    void main() {
+      vUv = uv;
+      vec3 pos = position;
+      // uv.y = 0 at exhaust mouth, 1 at plume tail tip
+      float tail = clamp(uv.y, 0.0, 1.0);
+      float swell = smoothstep(0.0, 0.25, tail);
+      float wave = vnoise(vec2(uv.x * 6.0 + uSeed, tail * 4.5 - uTime * 9.5)) - 0.5;
+      float flutter = sin(tail * 18.0 - uTime * 34.0 + uSeed * 6.2831) * 0.014;
+      float radialDisp = (wave * 0.048 + flutter) * swell * (1.0 + uIgnite * 0.4);
+
+      pos.x *= (1.0 + radialDisp * 5.2);
+      pos.y *= (1.0 + radialDisp * 5.2);
+      // Slight gentle exhaust whipping near tail tip
+      pos.x += sin(tail * 9.0 - uTime * 22.0 + uSeed * 3.1) * 0.022 * tail * tail;
+      pos.y += cos(tail * 8.0 - uTime * 19.0 + uSeed * 4.7) * 0.018 * tail * tail;
+
+      vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+      vNrm = normalize(normalMatrix * normal);
+      vView = normalize(-mv.xyz);
+      gl_Position = projectionMatrix * mv;
+    }
+  `;
+
+  const nitroFrag = /* glsl */ `
+    uniform float uTime;
+    uniform float uIgnite;
+    uniform float uIsCore;
+    uniform float uAlpha;
+    uniform float uSeed;
+    varying vec2 vUv;
+    varying vec3 vNrm;
+    varying vec3 vView;
+
+    float hash(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+    }
+    float vnoise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(
+        mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+        mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+        f.y
+      );
+    }
+    float fbm(vec2 p) {
+      float v = 0.0;
+      float a = 0.55;
+      for (int i = 0; i < 3; i++) {
+        v += a * vnoise(p);
+        p = p * 2.13 + vec2(1.7, -0.9);
+        a *= 0.48;
+      }
+      return v;
+    }
+
+    void main() {
+      float t = clamp(vUv.y, 0.0, 1.0);
+      // Soft cylindrical Fresnel fade eliminates hard cone edges from every angle
+      float ndv = abs(dot(normalize(vNrm), normalize(vView)));
+      float fresnel = pow(ndv, mix(1.05, 1.55, uIsCore));
+
+      // Continuous supersonic turbulent flame streaks flowing backward
+      float n1 = fbm(vec2(vUv.x * 7.5 + uSeed * 3.1, t * 4.2 - uTime * 8.6));
+      float n2 = fbm(vec2(vUv.x * 13.0 - uSeed * 2.3, t * 7.8 - uTime * 13.5));
+      float streak = mix(n1, n2, 0.42);
+
+      // Feathered supersonic tongue erosion toward the tip
+      float tipFade = 1.0 - smoothstep(mix(0.32, 0.25, uIsCore), 0.98, t + (streak - 0.5) * 0.34);
+      float mouthFade = smoothstep(0.0, 0.06, t);
+
+      // Smooth Mach shock-diamond pressure bands inside the flame
+      float machWave = 0.5 + 0.5 * cos(t * 21.0 - uTime * 20.0 + uSeed);
+      float mach = pow(machWave, 3.2) * (1.0 - smoothstep(0.08, 0.78, t)) * smoothstep(0.02, 0.14, t);
+
+      // Multi-stop cinematic plasma palette: white-cyan -> neon cyan -> cobalt -> violet tip
+      vec3 cWhite = vec3(0.95, 0.99, 1.0);
+      vec3 cCyan = vec3(0.0, 0.86, 1.0);
+      vec3 cCobalt = vec3(0.11, 0.35, 0.98);
+      vec3 cViolet = vec3(0.46, 0.17, 0.94);
+
+      vec3 col;
+      if (uIsCore > 0.5) {
+        col = mix(cWhite, cCyan, smoothstep(0.18, 0.75, t));
+        col = mix(col, cWhite, mach * 0.72);
+      } else {
+        vec3 baseCol = mix(cCyan, cCobalt, smoothstep(0.14, 0.62, t));
+        baseCol = mix(baseCol, cViolet, smoothstep(0.55, 0.96, t));
+        col = mix(baseCol, cCyan, mach * 0.55);
+        // Subtle violet ionization ring right at exhaust lip
+        col = mix(vec3(0.52, 0.28, 1.0), col, smoothstep(0.0, 0.12, t));
+      }
+
+      float bodyAlpha = mouthFade * tipFade * fresnel;
+      // Add subtle flowing intensity & explosive ignition brighten
+      float power = mix(0.88, 1.65, uIsCore) * (0.85 + streak * 0.35 + mach * 0.55) * (1.0 + uIgnite * 0.85);
+      vec3 finalRgb = col * power * bodyAlpha;
+      float finalA = clamp(bodyAlpha * uAlpha, 0.0, 1.0);
+      gl_FragColor = vec4(finalRgb * uAlpha, finalA);
+    }
+  `;
+
+  // Smooth curved rocket-plume profile via LatheGeometry (no faceted low-poly cones!)
+  const makePlumeGeo = (pts, radialSegs = 24) => {
+    const profile = pts.map(([r, len]) => new THREE.Vector2(r, len));
+    const g = new THREE.LatheGeometry(profile, radialSegs);
+    g.rotateX(-Math.PI / 2); // +Y extends backward along -Z
+    return g;
+  };
+
+  // Outer bulbous cyan-cobalt-violet plasma sheath
+  const outerPlumeGeo = makePlumeGeo([
+    [0.068, 0.0],
+    [0.105, 0.14],
+    [0.132, 0.36],
+    [0.122, 0.72],
+    [0.092, 1.22],
+    [0.056, 1.78],
+    [0.022, 2.28],
+    [0.004, 2.55],
+  ]);
+
+  // Inner incandescent white-cyan needle core
+  const innerPlumeGeo = makePlumeGeo([
+    [0.048, 0.0],
+    [0.068, 0.12],
+    [0.072, 0.34],
+    [0.056, 0.75],
+    [0.034, 1.28],
+    [0.012, 1.72],
+    [0.002, 1.92],
+  ]);
+
+  // Subtle translucent soft outer glow sheath for rich atmospheric bloom
+  const haloPlumeGeo = makePlumeGeo([
+    [0.095, 0.0],
+    [0.155, 0.22],
+    [0.185, 0.52],
+    [0.158, 1.02],
+    [0.108, 1.56],
+    [0.052, 2.15],
+    [0.008, 2.68],
+  ], 18);
+
+  const nitroShaders = [];
+  const nitroPipeJets = [];
+  const nitroFlares = [];
+  [-0.22, 0.22].forEach((fx, pi) => {
+    const seed = pi * 1.73 + 0.4;
+    const jet = new THREE.Group();
+    jet.position.set(fx, 0.62, -2.47);
+
+    const outerMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uIgnite: { value: 0 },
+        uIsCore: { value: 0.0 },
+        uAlpha: { value: 0.85 },
+        uSeed: { value: seed },
+      },
+      vertexShader: nitroVert,
+      fragmentShader: nitroFrag,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const coreMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uIgnite: { value: 0 },
+        uIsCore: { value: 1.0 },
+        uAlpha: { value: 1.0 },
+        uSeed: { value: seed + 0.9 },
+      },
+      vertexShader: nitroVert,
+      fragmentShader: nitroFrag,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const haloMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uIgnite: { value: 0 },
+        uIsCore: { value: 0.0 },
+        uAlpha: { value: 0.36 },
+        uSeed: { value: seed + 2.1 },
+      },
+      vertexShader: nitroVert,
+      fragmentShader: nitroFrag,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+
+    const haloMesh = new THREE.Mesh(haloPlumeGeo, haloMat);
+    const outerMesh = new THREE.Mesh(outerPlumeGeo, outerMat);
+    const coreMesh = new THREE.Mesh(innerPlumeGeo, coreMat);
+    jet.add(haloMesh);
+    jet.add(outerMesh);
+    jet.add(coreMesh);
+    nitroGroup.add(jet);
+    nitroPipeJets.push(jet);
+    nitroShaders.push(outerMat, coreMat, haloMat);
+
+    // Clean smooth muzzle glow halo right inside pipe mouth (no sparks!)
     const flare = new THREE.Sprite(
       new THREE.SpriteMaterial({
         map: sharedGlowTex,
         color: 0x38e8ff,
         transparent: true,
-        opacity: 0.92,
+        opacity: 0.85,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       })
     );
-    flare.position.set(fx, 0.62, -2.51);
-    flare.scale.set(0.75, 0.75, 1);
+    flare.position.set(fx, 0.62, -2.5);
+    flare.scale.set(0.85, 0.72, 1);
     nitroGroup.add(flare);
     nitroFlares.push(flare);
   });
 
-  // Electric-blue rear diffuser & wet-road bounce light while Nitrous fires (player car)
-  const nitroLight = isPlayer ? new THREE.PointLight(0x0ea5e9, 0.0, 14.5, 1.55) : null;
+  // Smooth electric-blue rear diffuser & wet-road bounce light while Nitrous fires (player car)
+  const nitroLight = isPlayer ? new THREE.PointLight(0x0ea5e9, 0.0, 15.0, 1.55) : null;
   if (nitroLight) {
-    nitroLight.position.set(0, 0.54, -2.98);
+    nitroLight.position.set(0, 0.56, -3.05);
     bodyTilt.add(nitroLight);
   }
+  let smoothNitroLight = 0;
 
   // Separate group for crisp warm orange-amber gear-shift backfire pops
   const backfireGroup = new THREE.Group();
@@ -1117,11 +1267,11 @@ export function createCarModel(options = {}) {
 
     const boosting = !!state.boosting;
     if (boosting && !wasBoosting) {
-      nitroIgnitePulse = 1.0; // Explosive NFS Heat ignition flash!
+      nitroIgnitePulse = 1.0; // Clean explosive ignition surge!
     }
     wasBoosting = boosting;
     if (nitroIgnitePulse > 0) {
-      nitroIgnitePulse = Math.max(0, nitroIgnitePulse - dt * 5.2);
+      nitroIgnitePulse = Math.max(0, nitroIgnitePulse - dt * 4.5);
     }
 
     const backfireOn = !boosting && state.flameTimer > 0;
@@ -1130,33 +1280,32 @@ export function createCarModel(options = {}) {
 
     if (boosting) {
       const tNow = performance.now() * 0.001;
-      const surge = 1.0 + nitroIgnitePulse * 0.65;
-      nitroPipeJets.forEach((jet, ji) => {
-        const flick = 0.88 + Math.random() * 0.26 + Math.sin(tNow * 68 + ji * 2.4) * 0.1;
-        const w = (0.94 + Math.random() * 0.16) * (1.0 + nitroIgnitePulse * 0.35);
-        jet.scale.set(w, w, flick * surge);
+      const surgeLen = 1.0 + nitroIgnitePulse * 0.52;
+      const surgeW = 1.0 + nitroIgnitePulse * 0.24;
+      nitroShaders.forEach((mat) => {
+        mat.uniforms.uTime.value = tNow;
+        mat.uniforms.uIgnite.value = nitroIgnitePulse;
       });
-      nitroDiamonds.forEach((nd) => {
-        const wave = 0.5 + 0.5 * Math.sin(tNow * 54 - nd.idx * 2.1 + nd.pipeIdx * 1.4);
-        const s = (1.15 - nd.idx * 0.22) * (0.72 + wave * 0.55) * (1.0 + nitroIgnitePulse * 0.45);
-        nd.mesh.scale.set(s * 0.85, s * 0.85, s * 1.25);
-        nd.mesh.position.z = nd.baseZ - wave * 0.18 - nitroIgnitePulse * 0.26;
+      nitroPipeJets.forEach((jet, ji) => {
+        const breathe = 0.96 + Math.sin(tNow * 24 + ji * 1.9) * 0.06;
+        jet.scale.set(surgeW, surgeW, breathe * surgeLen);
       });
       nitroFlares.forEach((fl, fi) => {
-        const fs = (0.82 + Math.random() * 0.28 + nitroIgnitePulse * 0.95);
-        fl.scale.set(fs * 1.15, fs * 0.95, 1);
-        fl.material.opacity = Math.min(1, 0.78 + Math.random() * 0.22);
-        fl.material.color.setHex(fi === 0 && Math.random() > 0.75 ? 0xe0f9ff : 0x38e8ff);
+        const pulse = 0.9 + Math.sin(tNow * 28 + fi * 2.3) * 0.1;
+        const fs = pulse + nitroIgnitePulse * 0.72;
+        fl.scale.set(fs * 1.08, fs * 0.88, 1);
+        fl.material.opacity = Math.min(1, 0.76 + nitroIgnitePulse * 0.22);
       });
-      nitroOuterMat.opacity = 0.38 + Math.random() * 0.14;
-      nitroMidMat.opacity = 0.78 + Math.random() * 0.2;
-      nitroDiamondMat.opacity = 0.82 + Math.random() * 0.18;
       if (nitroLight) {
-        const baseI = isNightRef ? 24 : 15;
-        nitroLight.intensity = baseI * (0.85 + Math.random() * 0.3) + nitroIgnitePulse * 22;
+        const targetI = (isNightRef ? 26 : 16) + nitroIgnitePulse * 18 + Math.sin(tNow * 22) * 2.5;
+        smoothNitroLight += (targetI - smoothNitroLight) * Math.min(1, dt * 16);
+        nitroLight.intensity = smoothNitroLight;
       }
     } else {
-      if (nitroLight) nitroLight.intensity = 0;
+      if (nitroLight) {
+        smoothNitroLight *= Math.exp(-dt * 12);
+        nitroLight.intensity = smoothNitroLight < 0.05 ? 0 : smoothNitroLight;
+      }
       if (backfireOn) {
         const flick = 0.75 + Math.random() * 0.75;
         backfireGroup.scale.set(1, 1, flick);
