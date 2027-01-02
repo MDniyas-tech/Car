@@ -748,9 +748,9 @@ body {
 
 @media (max-width: 900px), (max-height: 560px) {
   .race-hud.clean-view .minimap-wrap {
-    width: 132px;
-    height: 132px;
-    padding: 9px;
+    width: 106px;
+    height: 106px;
+    padding: 7px;
   }
 }
 
@@ -857,10 +857,10 @@ body {
 
 @media (max-width: 900px), (max-height: 560px) {
   .lap-corner {
-    top: max(144px, calc(env(safe-area-inset-top, 8px) + 138px));
+    top: max(118px, calc(env(safe-area-inset-top, 8px) + 112px));
     left: max(10px, env(safe-area-inset-left, 10px));
-    min-width: 132px;
-    padding: 4px 10px;
+    min-width: 106px;
+    padding: 3px 8px;
     gap: 4px;
   }
   .lc-lbl { font-size: 0.64rem; }
@@ -1105,76 +1105,85 @@ body {
   to { transform: translateY(-1px); }
 }
 
-/* Landscape phone: sleek horizontal N2O bottle tucked neatly between P# badge and right buttons */
+/* Landscape phone: sleek VERTICAL N2O bottle on the right side right below P# badge */
 @media (max-width: 900px), (max-height: 560px) {
   .nitro-meter.nitro-bottle {
-    top: max(90px, calc(env(safe-area-inset-top, 8px) + 82px));
-    right: max(10px, env(safe-area-inset-right, 10px));
+    top: max(84px, calc(env(safe-area-inset-top, 8px) + 78px));
+    right: max(14px, env(safe-area-inset-right, 14px));
     transform: none;
-    width: auto;
+    width: 48px;
     padding: 0;
-    flex-direction: row;
+    flex-direction: column;
     align-items: center;
+    gap: 0;
   }
   .nb-valve {
-    width: 15px;
-    height: 24px;
-    flex-direction: row;
+    width: 34px;
+    height: 15px;
+    flex-direction: column;
     align-items: center;
     justify-content: flex-end;
   }
-  .nb-knob { width: 5px; height: 14px; }
-  .nb-neck { width: 8px; height: 10px; }
-  .nb-gauge { display: none; }
+  .nb-knob { width: 16px; height: 5px; }
+  .nb-neck { width: 9px; height: 8px; }
+  .nb-gauge { right: 1px; top: 3px; width: 10px; height: 10px; border-width: 1.5px; }
   .nb-tank {
-    width: 112px;
-    height: 28px;
-    border-radius: 12px 7px 7px 12px;
-    padding: 4px 6px;
-    background: linear-gradient(180deg, #1e56a0 0%, #38bdf8 26%, #0f3b78 65%, #071836 100%);
+    width: 40px;
+    height: 82px;
+    border-radius: 16px 16px 8px 8px;
+    padding: 8px 6px 7px;
+    background:
+      linear-gradient(
+        90deg,
+        #0c2d5e 0%,
+        #1e56a0 24%,
+        #38bdf8 40%,
+        #0f3b78 68%,
+        #071836 100%
+      );
   }
   .nm-track.nb-window {
     width: 100%;
     height: 100%;
-    border-radius: 7px 4px 4px 7px;
+    border-radius: 8px 8px 5px 5px;
   }
   .nm-fill.nb-liquid {
-    transform-origin: left center;
-    transform: scaleX(var(--fuel));
-    background: linear-gradient(90deg, #1d4ed8 0%, #0ea5e9 45%, #00e5ff 82%, #e0fcff 100%);
+    transform-origin: bottom center;
+    transform: scaleY(var(--fuel));
+    background: linear-gradient(0deg, #1d4ed8 0%, #0ea5e9 40%, #00e5ff 80%, #e0fcff 100%);
   }
   .nitro-meter.nitro-bottle.boosting .nm-fill.nb-liquid {
-    background: linear-gradient(90deg, #3b82f6 0%, #00e5ff 55%, #ffffff 100%);
+    background: linear-gradient(0deg, #3b82f6 0%, #00e5ff 50%, #ffffff 100%);
   }
   .nitro-meter.nitro-bottle.low .nm-fill.nb-liquid {
-    background: linear-gradient(90deg, #b91c1c 0%, #f97316 100%);
+    background: linear-gradient(0deg, #b91c1c 0%, #f97316 100%);
   }
   .nb-ticks {
     background: repeating-linear-gradient(
-      to right,
+      to bottom,
       transparent 0px,
-      transparent 20px,
-      rgba(255, 255, 255, 0.25) 20px,
-      rgba(255, 255, 255, 0.25) 21px
+      transparent 13px,
+      rgba(255, 255, 255, 0.25) 13px,
+      rgba(255, 255, 255, 0.25) 14px
     );
   }
-  .nb-label { font-size: 0.72rem; }
+  .nb-label { font-size: 0.68rem; }
   .nb-shine {
-    top: 3px;
-    bottom: auto;
-    left: 8px;
-    right: 8px;
-    width: auto;
-    height: 3px;
-    background: linear-gradient(90deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.08));
+    top: 6px;
+    bottom: 6px;
+    left: 4px;
+    right: auto;
+    width: 4px;
+    height: auto;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.06) 100%);
   }
   .nm-meta.nb-meta {
-    margin-top: 0;
-    margin-left: 5px;
-    padding: 3px 6px;
+    margin-top: 3px;
+    margin-left: 0;
+    padding: 2px 6px;
   }
-  .nm-pct { font-size: 0.7rem; }
-  .nb-unit { font-size: 0.5rem; }
+  .nm-pct { font-size: 0.64rem; }
+  .nb-unit { font-size: 0.48rem; }
 }
 
 .race-hud.clean-view .quick-actions {
@@ -2445,23 +2454,48 @@ body {
     border-radius: 6px;
   }
 
-  /* Move NFS Most Wanted speedometer cleanly to top-center on landscape phones! */
+  /* Move NFS Most Wanted speedometer cleanly to BOTTOM CENTER on mobile phones! */
   .speed-cluster.mw-speedo {
-    top: max(6px, env(safe-area-inset-top, 6px));
-    bottom: auto;
+    top: auto;
+    bottom: max(8px, env(safe-area-inset-bottom, 8px));
     right: auto;
     left: 50%;
     transform: translateX(-50%);
-    width: 112px;
-    height: 112px;
+    width: 108px;
+    height: 108px;
     padding: 0;
   }
   .speed-cluster.mw-speedo .mw-readout { bottom: 22%; }
-  .speed-num.mw-speed-num { font-size: 1.38rem; }
+  .speed-num.mw-speed-num { font-size: 1.32rem; }
   .mw-unit { font-size: 0.42rem; }
-  .mw-gear-box { min-width: 14px; height: 13px; font-size: 0.56rem; padding: 0 3px; }
-  .drift-tag { bottom: 148px; }
-  .slipstream-tag { top: 122px; }
+  .mw-gear-box { min-width: 14px; height: 13px; font-size: 0.54rem; padding: 0 3px; }
+  .drift-tag { bottom: 122px; }
+  .slipstream-tag { top: 64px; }
+
+  /* Detach NITRO (left under minimap+lap) & DRIFT (right under vertical N2O bottle) cleanly! */
+  .touch-row-top {
+    display: contents;
+  }
+  .touch-btn.drs-btn {
+    position: fixed;
+    top: max(150px, calc(env(safe-area-inset-top, 8px) + 144px));
+    left: max(10px, env(safe-area-inset-left, 10px));
+    width: 106px;
+    height: 44px;
+    font-size: 0.88rem;
+    border-radius: 12px;
+    z-index: 13;
+  }
+  .touch-btn.drift-btn {
+    position: fixed;
+    top: max(206px, calc(env(safe-area-inset-top, 8px) + 200px));
+    right: max(10px, env(safe-area-inset-right, 10px));
+    width: 92px;
+    height: 42px;
+    font-size: 0.84rem;
+    border-radius: 12px;
+    z-index: 13;
+  }
 
   /* Compact Pause / Settings modal so Title, sliders, Resume, Restart & Back to Garage ALL fit! */
   .modal-card {
@@ -2513,15 +2547,14 @@ body {
     bottom: max(10px, env(safe-area-inset-bottom, 10px));
     padding: 0 max(18px, env(safe-area-inset-right, 18px)) 0 max(18px, env(safe-area-inset-left, 18px));
   }
-  .steer-btn { width: 76px; height: 76px; }
-  .steer-wheel { width: 146px; height: 146px; }
+  .steer-btn { width: 74px; height: 74px; }
+  .steer-wheel { width: 136px; height: 136px; }
   .tilt-track { width: 92px; }
-  .touch-left { gap: 16px; }
-  .touch-right { gap: 16px; }
-  .touch-row-top, .touch-row-bot { grid-template-columns: 98px 96px; gap: 16px; }
-  .touch-pedals { gap: 16px; }
-  .gas-pedal { width: 96px; height: 138px; }
-  .brk-pedal { width: 98px; height: 104px; }
-  .pedal-lbl { font-size: 0.78rem; }
-  .action-btn { height: 54px; font-size: 0.86rem; }
+  .touch-left { gap: 14px; }
+  .touch-right { gap: 12px; }
+  .touch-row-bot { grid-template-columns: 94px 92px; gap: 14px; }
+  .touch-pedals { gap: 14px; }
+  .gas-pedal { width: 92px; height: 118px; }
+  .brk-pedal { width: 94px; height: 92px; }
+  .pedal-lbl { font-size: 0.76rem; }
 }
