@@ -45,7 +45,7 @@ body {
   height: 100%;
 }
 
-/* Windscreen rain sheeting overlay (intensifies with rain & speed) */
+/* Soft subtle windscreen water droplets (white diagonal strip lines removed!) */
 #rain-glass {
   position: fixed;
   inset: 0;
@@ -54,23 +54,16 @@ body {
   opacity: 0;
   transition: opacity 0.25s ease;
   background-image:
-    repeating-linear-gradient(
-      102deg,
-      rgba(210, 232, 255, 0.0) 0px,
-      rgba(210, 232, 255, 0.0) 36px,
-      rgba(210, 232, 255, 0.14) 37px,
-      rgba(210, 232, 255, 0.0) 39px
-    ),
     radial-gradient(circle at 22% 30%, rgba(255, 255, 255, 0.14) 0 2px, transparent 3px),
     radial-gradient(circle at 74% 48%, rgba(255, 255, 255, 0.12) 0 2px, transparent 3px),
     radial-gradient(circle at 52% 18%, rgba(255, 255, 255, 0.1) 0 1.5px, transparent 3px);
-  background-size: 100% 100%, 240px 240px, 310px 310px, 190px 190px;
+  background-size: 240px 240px, 310px 310px, 190px 190px;
   animation: rainSheet 0.85s linear infinite;
 }
 
 @keyframes rainSheet {
-  from { background-position: 0 0, 0 0, 0 0, 0 0; }
-  to { background-position: -36px 90px, -18px 120px, 12px 140px, -8px 95px; }
+  from { background-position: 0 0, 0 0, 0 0; }
+  to { background-position: -18px 120px, 12px 140px, -8px 95px; }
 }
 
 /* Photo Mode Control Panel */
