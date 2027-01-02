@@ -256,7 +256,7 @@ export class RaceHUD {
           </div>
           <div class="touch-right">
             <div class="touch-row-top">
-              <button class="touch-btn action-btn drs-btn" data-key="ShiftLeft" aria-label="DRS Boost">DRS</button>
+              <button class="touch-btn action-btn drs-btn" data-key="ShiftLeft" aria-label="Nitro Boost">NITRO</button>
               <button class="touch-btn action-btn drift-btn" data-key="Space" aria-label="Drift">DRIFT</button>
             </div>
             <div class="touch-row-bot touch-pedals">
