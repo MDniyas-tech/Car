@@ -562,23 +562,29 @@ body {
   visibility: visible;
 }
 
-/* Clean full-screen racing view: hides telemetry HUD automatically after race starts */
+/* Clean full-screen racing view: hides telemetry HUD automatically after race starts (desktop + phone!) */
 .race-hud.clean-view .hud-top-left,
-.race-hud.clean-view .hud-top-right > :not(.quick-actions),
-.race-hud.clean-view .quick-actions > :not(#btn-pause):not(#btn-hud-toggle),
 .race-hud.clean-view .hud-bottom-left,
 .race-hud.clean-view .speed-cluster,
 .race-hud.clean-view .drift-tag,
 .race-hud.clean-view .slipstream-tag,
 .race-hud.clean-view .wrong-way {
-  opacity: 0 !important;
-  pointer-events: none !important;
-  visibility: hidden !important;
-  transition: opacity 0.45s ease, visibility 0.45s ease;
+  display: none !important;
+}
+
+.race-hud.clean-view .hud-top-right > :not(.quick-actions),
+.race-hud.clean-view .quick-actions > :not(#btn-pause):not(#btn-hud-toggle) {
+  display: none !important;
+}
+
+.race-hud.clean-view .hud-top-right {
+  top: max(10px, env(safe-area-inset-top, 10px));
+  right: max(10px, env(safe-area-inset-right, 10px));
 }
 
 .race-hud.clean-view .quick-actions {
-  opacity: 0.55;
+  opacity: 0.48;
+  gap: 6px;
   transition: opacity 0.2s ease;
 }
 
