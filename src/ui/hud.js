@@ -101,19 +101,8 @@ export class RaceHUD {
               </div>
             </div>
 
-            <div class="control-row">
-              <div class="control-label"><span>Graphics Pipeline</span><strong style="color:#38bdf8;">ULTRA</strong></div>
-              <div class="fx-chip-row" id="fx-chips">
-                <button class="fx-chip active" data-fx="reflections">Planar Refl</button>
-                <button class="fx-chip active" data-fx="bloom">Neon Bloom</button>
-                <button class="fx-chip active" data-fx="godRays">God Rays</button>
-                <button class="fx-chip active" data-fx="motionBlur">Motion Blur</button>
-              </div>
-            </div>
-
             <div class="menu-cta-sticky">
               <button class="race-cta" id="btn-start-race">Start Race</button>
-              <button class="install-btn" id="btn-install-app" style="display:none;">&#11015; Install App on Phone</button>
             </div>
           </div>
 
