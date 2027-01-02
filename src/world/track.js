@@ -1524,7 +1524,7 @@ export class RaceTrack {
       polygonOffsetFactor: -3,
     });
     this.racingLineMesh = new THREE.Mesh(geo, mat);
-    this.racingLineMesh.visible = true;
+    this.racingLineMesh.visible = false;
     this.scene.add(this.racingLineMesh);
   }
 

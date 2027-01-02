@@ -11,7 +11,7 @@ export class RaceHUD {
     this.selectedTime = 'golden';
     this.selectedWeather = 'clear';
     this.selectedLaps = 3;
-    this.racingLineOn = true;
+    this.racingLineOn = false;
     this.muted = false;
     this.toastTimer = 0;
 
@@ -177,7 +177,7 @@ export class RaceHUD {
             </svg>
           </div>
           <div class="quick-actions">
-            <button class="icon-btn active" id="btn-line" title="Toggle Racing Line (L)">Line</button>
+            <button class="icon-btn" id="btn-line" title="Toggle Racing Line (L)">Line</button>
             <button class="icon-btn" id="btn-cam" title="Switch Camera (C)">Chase</button>
             <button class="icon-btn" id="btn-rear" title="Hold or click to Look Behind (B / Tab)">Rear</button>
             <button class="icon-btn" id="btn-photo" title="Photo Mode (P)">Photo</button>

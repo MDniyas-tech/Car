@@ -33,7 +33,7 @@ class ApexGTGame {
     this.selectedCircuit = CIRCUITS[0];
     this.selectedTime = 'golden';
     this.selectedWeather = 'clear';
-    this.racingLineOn = true;
+    this.racingLineOn = false;
 
     this.keys = {};
     this.raceTime = 0;
