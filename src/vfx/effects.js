@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createSmokeTextureVariant } from '../world/textures.js';
+import { createGlowTexture, createSmokeTextureVariant } from '../world/textures.js';
 
 /**
  * Manages realistic turbulent billowing tire smoke, gravel dust plumes,
@@ -45,9 +45,10 @@ export class RaceVFX {
     }
     this.pCursor = 0;
 
-    // === Sparks particle pool ===
-    this.maxSparks = 80;
+    // === Blazing Fire Sparks Particle Pool (white-hot -> orange -> red embers) ===
+    this.maxSparks = 140;
     this.sparkPositions = new Float32Array(this.maxSparks * 3);
+    this.sparkColors = new Float32Array(this.maxSparks * 3);
     this.sparkData = [];
     for (let i = 0; i < this.maxSparks; i++) {
       this.sparkData.push({ vel: new THREE.Vector3(), age: 1, life: 1, active: false });
@@ -55,11 +56,13 @@ export class RaceVFX {
     }
     this.sparkGeo = new THREE.BufferGeometry();
     this.sparkGeo.setAttribute('position', new THREE.BufferAttribute(this.sparkPositions, 3));
+    this.sparkGeo.setAttribute('color', new THREE.BufferAttribute(this.sparkColors, 3));
     this.sparkMat = new THREE.PointsMaterial({
-      color: 0xffd166,
-      size: 0.42,
+      map: createGlowTexture(),
+      vertexColors: true,
+      size: 0.72,
       transparent: true,
-      opacity: 0.95,
+      opacity: 1.0,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -67,6 +70,47 @@ export class RaceVFX {
     this.sparkPoints.frustumCulled = false;
     scene.add(this.sparkPoints);
     this.sCursor = 0;
+
+    // === Fast Velocity-Stretched Fire Spark Streaks (LineSegments Pool) ===
+    this.maxFireStreaks = 84;
+    this.firePos = new Float32Array(this.maxFireStreaks * 2 * 3);
+    this.fireCol = new Float32Array(this.maxFireStreaks * 2 * 3);
+    this.fireData = [];
+    for (let i = 0; i < this.maxFireStreaks; i++) {
+      this.fireData.push({ x: 0, y: -999, z: 0, vx: 0, vy: 0, vz: 0, groundY: 0, age: 1, life: 1, active: false });
+      this.firePos[i * 6 + 1] = -999;
+      this.firePos[i * 6 + 4] = -999;
+    }
+    this.fireGeo = new THREE.BufferGeometry();
+    this.fireGeo.setAttribute('position', new THREE.BufferAttribute(this.firePos, 3));
+    this.fireGeo.setAttribute('color', new THREE.BufferAttribute(this.fireCol, 3));
+    this.fireMat = new THREE.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 1.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.fireLines = new THREE.LineSegments(this.fireGeo, this.fireMat);
+    this.fireLines.frustumCulled = false;
+    scene.add(this.fireLines);
+    this.fireCursor = 0;
+
+    // Brief fiery flash core sprite right at impact point
+    this.fireFlash = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: createGlowTexture(),
+        color: 0xff7b1a,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    this.fireFlash.visible = false;
+    scene.add(this.fireFlash);
+    this.fireFlashTimer = 0;
+    this.fireFlashMax = 0.16;
 
     // === Persistent Tire Skid Marks (ring buffer of InstancedMesh quads) ===
     this.maxSkids = 700;
@@ -116,24 +160,59 @@ export class RaceVFX {
     );
   }
 
-  emitSparks(x, y, z, count = 12, normalX = 0, normalZ = 0) {
+  emitSparks(x, y, z, count = 18, normalX = 0, normalZ = 0) {
     for (let i = 0; i < count; i++) {
       const idx = this.sCursor;
       this.sCursor = (this.sCursor + 1) % this.maxSparks;
       const sd = this.sparkData[idx];
       sd.active = true;
       sd.age = 0;
-      sd.life = 0.22 + Math.random() * 0.28;
+      sd.life = 0.24 + Math.random() * 0.34;
       sd.vel.set(
-        normalX * (5 + Math.random() * 6) + (Math.random() - 0.5) * 9,
-        2.5 + Math.random() * 5.5,
-        normalZ * (5 + Math.random() * 6) + (Math.random() - 0.5) * 9
+        normalX * (6 + Math.random() * 8) + (Math.random() - 0.5) * 11,
+        2.6 + Math.random() * 6.5,
+        normalZ * (6 + Math.random() * 8) + (Math.random() - 0.5) * 11
       );
-      this.sparkPositions[idx * 3] = x;
-      this.sparkPositions[idx * 3 + 1] = y + 0.45;
-      this.sparkPositions[idx * 3 + 2] = z;
+      this.sparkPositions[idx * 3] = x + (Math.random() - 0.5) * 0.25;
+      this.sparkPositions[idx * 3 + 1] = y + 0.48 + Math.random() * 0.18;
+      this.sparkPositions[idx * 3 + 2] = z + (Math.random() - 0.5) * 0.25;
+      this.sparkColors[idx * 3] = 1.0;
+      this.sparkColors[idx * 3 + 1] = 0.85;
+      this.sparkColors[idx * 3 + 2] = 0.35;
     }
     this.sparkGeo.attributes.position.needsUpdate = true;
+    this.sparkGeo.attributes.color.needsUpdate = true;
+  }
+
+  /**
+   * Emits bright fiery collision sparks (white-yellow core streaks, bouncing orange-red embers, brief fire glow).
+   */
+  emitFireSparks(x, y, z, normalX = 0, normalZ = 1, strength = 0.65) {
+    const s = Math.max(0.2, Math.min(1.0, strength));
+    this.emitSparks(x, y, z, Math.floor(14 + s * 28), normalX, normalZ);
+
+    const streakCount = Math.floor(12 + s * 26);
+    for (let i = 0; i < streakCount; i++) {
+      const idx = this.fireCursor;
+      this.fireCursor = (this.fireCursor + 1) % this.maxFireStreaks;
+      const st = this.fireData[idx];
+      st.active = true;
+      st.age = 0;
+      st.life = 0.22 + Math.random() * 0.28;
+      st.groundY = y + 0.08;
+      st.x = x + (Math.random() - 0.5) * 0.28;
+      st.y = y + 0.50 + Math.random() * 0.24;
+      st.z = z + (Math.random() - 0.5) * 0.28;
+      st.vx = normalX * (8 + Math.random() * 13 * s) + (Math.random() - 0.5) * 15;
+      st.vy = 2.0 + Math.random() * 8.2 * s;
+      st.vz = normalZ * (8 + Math.random() * 13 * s) + (Math.random() - 0.5) * 15;
+    }
+
+    this.fireFlash.visible = true;
+    this.fireFlash.position.set(x, y + 0.56, z);
+    this.fireFlash.scale.setScalar(1.9 + s * 2.8);
+    this.fireFlash.material.opacity = 0.72 + s * 0.25;
+    this.fireFlashTimer = this.fireFlashMax;
   }
 
   addSkidMark(x, y, z, yaw, len = 0.95) {
@@ -201,9 +280,67 @@ export class RaceVFX {
       this.sparkPositions[i * 3] += sd.vel.x * dt;
       this.sparkPositions[i * 3 + 1] += sd.vel.y * dt;
       this.sparkPositions[i * 3 + 2] += sd.vel.z * dt;
+      const heat = Math.max(0, 1 - sd.age / sd.life);
+      // Cool smoothly from blazing white-yellow -> fiery orange -> crimson ember
+      this.sparkColors[i * 3] = 1.0 * (0.4 + 0.6 * heat);
+      this.sparkColors[i * 3 + 1] = 0.92 * heat * heat;
+      this.sparkColors[i * 3 + 2] = 0.35 * Math.pow(heat, 3.0);
     }
     if (sparksChanged) {
       this.sparkGeo.attributes.position.needsUpdate = true;
+      this.sparkGeo.attributes.color.needsUpdate = true;
+    }
+
+    let fireChanged = false;
+    for (let i = 0; i < this.maxFireStreaks; i++) {
+      const st = this.fireData[i];
+      if (!st.active) continue;
+      fireChanged = true;
+      st.age += dt;
+      if (st.age >= st.life) {
+        st.active = false;
+        this.firePos[i * 6 + 1] = -999;
+        this.firePos[i * 6 + 4] = -999;
+        continue;
+      }
+      st.vy -= 18 * dt;
+      st.x += st.vx * dt;
+      st.y += st.vy * dt;
+      st.z += st.vz * dt;
+      if (st.y < st.groundY && st.vy < 0) {
+        st.y = st.groundY;
+        st.vy *= -0.38;
+        st.vx *= 0.72;
+        st.vz *= 0.72;
+      }
+      const tail = 0.06;
+      const heat = Math.max(0, 1 - st.age / st.life);
+      this.firePos[i * 6] = st.x;
+      this.firePos[i * 6 + 1] = st.y;
+      this.firePos[i * 6 + 2] = st.z;
+      this.firePos[i * 6 + 3] = st.x - st.vx * tail;
+      this.firePos[i * 6 + 4] = st.y - st.vy * tail;
+      this.firePos[i * 6 + 5] = st.z - st.vz * tail;
+
+      // Blazing white-gold tip -> fierce orange-red tail
+      this.fireCol[i * 6] = 1.0;
+      this.fireCol[i * 6 + 1] = 0.65 + 0.35 * heat;
+      this.fireCol[i * 6 + 2] = 0.18 + 0.52 * heat * heat;
+      this.fireCol[i * 6 + 3] = 1.0 * heat;
+      this.fireCol[i * 6 + 4] = 0.24 * heat * heat;
+      this.fireCol[i * 6 + 5] = 0.02 * heat;
+    }
+    if (fireChanged) {
+      this.fireGeo.attributes.position.needsUpdate = true;
+      this.fireGeo.attributes.color.needsUpdate = true;
+    }
+
+    if (this.fireFlashTimer > 0) {
+      this.fireFlashTimer = Math.max(0, this.fireFlashTimer - dt);
+      const frac = this.fireFlashTimer / this.fireFlashMax;
+      this.fireFlash.material.opacity = frac * 0.9;
+      this.fireFlash.scale.multiplyScalar(1 + dt * 2.5);
+      if (this.fireFlashTimer <= 0) this.fireFlash.visible = false;
     }
   }
 }

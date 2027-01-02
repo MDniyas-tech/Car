@@ -479,9 +479,11 @@ class ApexGTGame {
   }
 
   _handleImpact(ev) {
-    // Keep core collision physics & subtle audio; hit damage visuals removed per user request.
-    if (!ev || !ev.isPlayerInvolved || ev.skipAudio) return;
+    if (!ev) return;
     const s = clamp(ev.strength ?? 0.5, 0.1, 1.0);
+    // Pure fiery spark burst right at the collision contact point!
+    this.vfx.emitFireSparks(ev.x, ev.y, ev.z, ev.nx, ev.nz, s);
+    if (!ev.isPlayerInvolved || ev.skipAudio) return;
     this.audio.playImpact(Math.max(0.24, s), ev.type);
   }
 

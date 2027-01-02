@@ -323,6 +323,11 @@ export class Vehicle {
         this.applyImpactJolt(impactStrength, -afterSample.right.x * sign, -afterSample.right.z * sign);
         if (vn > 2.2) {
           const wallType = track?.isMud ? 'environment' : 'wall';
+          if (vfx) {
+            const wx = this.x + afterSample.right.x * sign * 0.9;
+            const wz = this.z + afterSample.right.z * sign * 0.9;
+            vfx.emitFireSparks(wx, afterSample.groundY, wz, -afterSample.right.x * sign, -afterSample.right.z * sign, impactStrength);
+          }
           if (this.isPlayer && audio) {
             audio.playImpact(impactStrength, wallType);
           }
