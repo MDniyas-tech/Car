@@ -111,8 +111,10 @@ export class RaceHUD {
               </div>
             </div>
 
-            <button class="race-cta" id="btn-start-race">Start Race</button>
-            <button class="install-btn" id="btn-install-app" style="display:none;">&#11015; Install App on Phone</button>
+            <div class="menu-cta-sticky">
+              <button class="race-cta" id="btn-start-race">Start Race</button>
+              <button class="install-btn" id="btn-install-app" style="display:none;">&#11015; Install App on Phone</button>
+            </div>
           </div>
 
           <div class="controls-legend">

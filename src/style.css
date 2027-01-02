@@ -201,10 +201,12 @@ body {
 .menu-screen {
   position: fixed;
   inset: 0;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 28px 36px;
+  padding: 24px 32px;
+  overflow: hidden;
   background:
     linear-gradient(90deg, rgba(7, 9, 14, 0.72) 0%, rgba(7, 9, 14, 0.22) 48%, rgba(7, 9, 14, 0.08) 100%),
     linear-gradient(0deg, rgba(7, 9, 14, 0.72) 0%, transparent 32%);
@@ -303,14 +305,29 @@ body {
   pointer-events: auto;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 20px 22px;
+  gap: 14px;
+  padding: 18px 20px 14px;
   width: min(478px, 100%);
+  max-height: calc(100dvh - 150px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   background: var(--bg-glass-strong);
   border: 1px solid var(--border-glass);
   border-radius: 16px;
   backdrop-filter: blur(16px);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.menu-cta-sticky {
+  position: sticky;
+  bottom: -14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 0 12px;
+  margin-top: 2px;
+  background: linear-gradient(180deg, rgba(13, 17, 25, 0) 0%, rgba(13, 17, 25, 0.96) 28%, rgba(13, 17, 25, 0.98) 100%);
+  z-index: 4;
 }
 
 .control-row {
@@ -400,7 +417,7 @@ body {
 }
 
 #circuit-seg {
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(3, 1fr);
 }
 
 .fx-chip {
@@ -1459,7 +1476,7 @@ body {
 }
 
 @media (max-width: 720px) {
-  .menu-screen { padding: 18px; }
+  .menu-screen { padding: 14px; }
   .hud-top-left { top: 12px; left: 12px; }
   .hud-top-right { top: 12px; right: 12px; }
   .minimap-wrap { width: 100px; height: 100px; padding: 6px; }
@@ -1467,4 +1484,29 @@ body {
   .speed-num { font-size: 2.5rem; }
   .hud-bottom-left { display: none; }
   .drift-tag { bottom: 132px; }
+}
+
+/* Landscape phone optimization: compact header & sticky Start Race always visible! */
+@media (max-height: 560px) {
+  .menu-screen { padding: 10px 16px 10px max(16px, env(safe-area-inset-left, 16px)); }
+  .brand-eyebrow { font-size: 0.6rem; letter-spacing: 0.24em; }
+  .brand-title { font-size: 2.05rem; line-height: 0.9; }
+  .brand-subtitle { display: none; }
+  .controls-legend { display: none; }
+  .circuit-badge { padding: 6px 10px; }
+  .circuit-badge .cb-name { font-size: 0.85rem; }
+  .garage-panel {
+    width: min(392px, 60vw);
+    max-height: calc(100dvh - 68px);
+    gap: 8px;
+    padding: 10px 12px 10px;
+    border-radius: 12px;
+  }
+  .control-row { gap: 4px; }
+  .control-label { font-size: 0.58rem; }
+  .paint-swatch { width: 26px; height: 26px; }
+  .seg-btn, .fx-chip { padding: 5px 4px; font-size: 0.6rem; }
+  .menu-cta-sticky { bottom: -10px; padding: 8px 0 8px; }
+  .race-cta { padding: 10px 16px; font-size: 0.92rem; margin-top: 0; }
+  .install-btn { padding: 7px 10px; font-size: 0.66rem; }
 }
