@@ -105,6 +105,36 @@ export class RaceHUD {
     const mwTicksSvg = mwTicks.join('');
     const mwLabelsSvg = mwLabels.join('');
 
+    // Build crisp 180° Semi-Circle tachometer ticks & 0-9 numerals for mobile phones!
+    const smTicks = [];
+    const smLabels = [];
+    const scx = 120;
+    const scy = 114;
+    for (let i = 0; i <= 36; i++) {
+      const frac = i / 36;
+      const deg = -180 + frac * 180; // left (0) over top to right (9)
+      const rad = (deg * Math.PI) / 180;
+      const isMajor = i % 4 === 0;
+      const isRed = i >= 28;
+      const rOut = 98;
+      const rIn = isMajor ? 82 : 89;
+      const x1 = (scx + Math.cos(rad) * rIn).toFixed(1);
+      const y1 = (scy + Math.sin(rad) * rIn).toFixed(1);
+      const x2 = (scx + Math.cos(rad) * rOut).toFixed(1);
+      const y2 = (scy + Math.sin(rad) * rOut).toFixed(1);
+      const col = isRed ? (isMajor ? '#ff3b1f' : '#ff6b35') : (isMajor ? '#fff7ed' : 'rgba(255,237,213,0.65)');
+      smTicks.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${isMajor ? 3.2 : 1.7}" stroke-linecap="round"/>`);
+      if (isMajor) {
+        const num = i / 4;
+        const rTxt = 68;
+        const tx = (scx + Math.cos(rad) * rTxt).toFixed(1);
+        const ty = (scy + Math.sin(rad) * rTxt + 4).toFixed(1);
+        smLabels.push(`<text x="${tx}" y="${ty}" text-anchor="middle" fill="${isRed ? '#ff5733' : '#fde68a'}" font-size="13" font-weight="800" font-style="italic" font-family="Rajdhani, sans-serif">${num}</text>`);
+      }
+    }
+    const smTicksSvg = smTicks.join('');
+    const smLabelsSvg = smLabels.join('');
+
     this.root.innerHTML = `
       <!-- Studio Monkey Racing Logo Intro / Loading Overlay -->
       <div class="loading-overlay" id="loading-overlay">
@@ -374,6 +404,40 @@ export class RaceHUD {
             <circle cx="110" cy="110" r="10.5" fill="#171412" stroke="#f59e0b" stroke-width="2" />
             <circle cx="110" cy="110" r="4" fill="#ff5722" />
           </svg>
+          <!-- Mobile 180° Semi-Circle NFS Most Wanted Tachometer (shown on phone bottom-center!) -->
+          <svg class="mw-semi-svg" viewBox="0 0 240 128" aria-hidden="true">
+            <defs>
+              <linearGradient id="smRpmGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#f59e0b" />
+                <stop offset="55%" stop-color="#ff8c1a" />
+                <stop offset="82%" stop-color="#ff3b1f" />
+                <stop offset="100%" stop-color="#ff1a1a" />
+              </linearGradient>
+              <linearGradient id="smNeedleGrad" x1="0%" y1="100%" x2="0%" y2="0%">
+                <stop offset="0%" stop-color="#ff3b1f" />
+                <stop offset="68%" stop-color="#ff7a1a" />
+                <stop offset="100%" stop-color="#ffffff" />
+              </linearGradient>
+            </defs>
+            <!-- Half-moon dark brushed housing -->
+            <path d="M 10 116 A 110 110 0 0 1 230 116 L 230 124 L 10 124 Z" fill="rgba(12, 10, 8, 0.80)" stroke="rgba(251, 191, 36, 0.45)" stroke-width="2.5" />
+            <!-- Background 180° track -->
+            <path d="M 22 114 A 98 98 0 0 1 218 114" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="11" stroke-linecap="round" />
+            <!-- Redline sector (7k - 9k) -->
+            <path d="M 189 45 A 98 98 0 0 1 218 114" fill="none" stroke="rgba(255,45,25,0.48)" stroke-width="11" stroke-linecap="round" />
+            <!-- Dynamic swept RPM fill arc (length ~ 308) -->
+            <path id="mw-semi-rpm-arc" d="M 22 114 A 98 98 0 0 1 218 114" fill="none" stroke="url(#smRpmGrad)" stroke-width="9" stroke-linecap="round" stroke-dasharray="308" stroke-dashoffset="308" />
+            <!-- Bottom straight electric-cyan mini NOS bar -->
+            <line x1="42" y1="119" x2="198" y2="119" stroke="rgba(56,189,248,0.22)" stroke-width="4" stroke-linecap="round" />
+            <line id="mw-semi-nos-line" x1="42" y1="119" x2="198" y2="119" stroke="#00e5ff" stroke-width="4" stroke-linecap="round" stroke-dasharray="156" stroke-dashoffset="0" />
+            ${smTicksSvg}
+            ${smLabelsSvg}
+            <!-- Sweeping needle (-90° left to +90° right) -->
+            <g id="mw-semi-needle" transform="rotate(-90 120 114)">
+              <polygon points="116.5,118 123.5,118 121.2,24 118.8,24" fill="url(#smNeedleGrad)" />
+            </g>
+            <circle cx="120" cy="114" r="9" fill="#171412" stroke="#f59e0b" stroke-width="2" />
+          </svg>
           <!-- Digital Speed & Gear overlay positioned in classic Most Wanted lower center -->
           <div class="mw-readout">
             <div class="speed-num mw-speed-num" id="hud-speed">0</div>
@@ -615,6 +679,9 @@ export class RaceHUD {
     this.elMwNeedle = q('mw-needle');
     this.elMwRpmArc = q('mw-rpm-arc');
     this.elMwNosArc = q('mw-nos-arc');
+    this.elMwSemiNeedle = q('mw-semi-needle');
+    this.elMwSemiRpmArc = q('mw-semi-rpm-arc');
+    this.elMwSemiNosLine = q('mw-semi-nos-line');
     this.elLap = q('hud-lap');
     this.elLapsTotal = q('hud-laps-total');
     this.elTime = q('hud-time');
@@ -1328,6 +1395,16 @@ export class RaceHUD {
     }
     if (this.elMwNosArc) {
       this.elMwNosArc.setAttribute('stroke-dashoffset', String((90 * (1 - fuel)).toFixed(1)));
+    }
+    if (this.elMwSemiNeedle) {
+      const sdeg = -90 + rpm * 180;
+      this.elMwSemiNeedle.setAttribute('transform', `rotate(${sdeg.toFixed(1)} 120 114)`);
+    }
+    if (this.elMwSemiRpmArc) {
+      this.elMwSemiRpmArc.setAttribute('stroke-dashoffset', String((308 * (1 - rpm)).toFixed(1)));
+    }
+    if (this.elMwSemiNosLine) {
+      this.elMwSemiNosLine.setAttribute('stroke-dashoffset', String((156 * (1 - fuel)).toFixed(1)));
     }
     if (this.elMwSpeedo) {
       this.elMwSpeedo.classList.toggle('redline', rpm > 0.82);
