@@ -515,9 +515,9 @@ export class RaceTrack {
     lineMesh.receiveShadow = true;
     group.add(lineMesh);
 
-    // Painted starting grid brackets behind line
+    // Painted starting grid brackets behind line (full 12-car 2x6 staggered GT3 grid)
     const boxMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9, side: THREE.DoubleSide });
-    for (let slot = 0; slot < 6; slot++) {
+    for (let slot = 0; slot < 12; slot++) {
       const row = Math.floor(slot / 2);
       const col = slot % 2 === 0 ? -1 : 1;
       const gx = col * 3.1;

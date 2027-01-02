@@ -157,8 +157,8 @@ export class RaceHUD {
           <div class="race-pos-card">
             <div class="pos-block">
               <span class="pos-prefix">P</span>
-              <span class="pos-value" id="hud-pos">4</span>
-              <span class="pos-total">/ 6</span>
+              <span class="pos-value" id="hud-pos">7</span>
+              <span class="pos-total" id="hud-pos-total">/ 12</span>
             </div>
             <div class="divider-v"></div>
             <div class="lap-block">
@@ -233,7 +233,7 @@ export class RaceHUD {
         </div>
 
         <div class="pos-corner" id="pos-corner" aria-label="Race Position">
-          <span class="pc-p">P</span><span class="pc-num" id="pc-num">4</span><span class="pc-tot">/ 6</span>
+          <span class="pc-p">P</span><span class="pc-num" id="pc-num">7</span><span class="pc-tot" id="pc-tot">/ 12</span>
         </div>
 
         <div class="banner-toast" id="banner-toast">GO!</div>
@@ -486,7 +486,9 @@ export class RaceHUD {
     this.elRaceHud = q('race-hud');
     this.elPaintName = q('paint-name');
     this.elPos = q('hud-pos');
+    this.elPosTotal = q('hud-pos-total');
     this.elPcNum = q('pc-num');
+    this.elPcTot = q('pc-tot');
     this.elLap = q('hud-lap');
     this.elLapsTotal = q('hud-laps-total');
     this.elTime = q('hud-time');
@@ -1145,8 +1147,11 @@ export class RaceHUD {
       }
     }
 
+    const totalCars = allCars.length || 12;
     this.elPos.textContent = String(position);
+    if (this.elPosTotal) this.elPosTotal.textContent = `/ ${totalCars}`;
     if (this.elPcNum) this.elPcNum.textContent = String(position);
+    if (this.elPcTot) this.elPcTot.textContent = `/ ${totalCars}`;
     this.elLap.textContent = String(Math.max(1, Math.min(totalLaps, player.lap || 1)));
     this.elLapsTotal.textContent = String(totalLaps);
     this.elTime.textContent = formatTime(player.currentLapTime);

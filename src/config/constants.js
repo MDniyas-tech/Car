@@ -67,6 +67,12 @@ export const AI_ROSTER = [
   { name: 'M. Lindqvist', code: 'LIN', paint: 0x0f766e, accent: 0xa7f3d0, caliper: 0xfacc15, skill: 1.0 },
   { name: 'D. Alvarez', code: 'ALV', paint: 0xea580c, accent: 0x111827, caliper: 0x38bdf8, skill: 1.0 },
   { name: 'S. Moreau', code: 'MOR', paint: 0xf59e0b, accent: 0x1f2937, caliper: 0xdc2626, skill: 1.0 },
+  { name: 'R. Conti', code: 'CON', paint: 0x991b1b, accent: 0xfef3c7, caliper: 0xfacc15, skill: 1.0 },
+  { name: 'J. Mercer', code: 'MER', paint: 0x5b21b6, accent: 0x38bdf8, caliper: 0xf472b6, skill: 1.0 },
+  { name: 'H. Richter', code: 'RIC', paint: 0x334155, accent: 0xef4444, caliper: 0xef4444, skill: 1.0 },
+  { name: 'A. Silva', code: 'SIL', paint: 0x16a34a, accent: 0x111827, caliper: 0xfde047, skill: 1.0 },
+  { name: 'N. Petrov', code: 'PET', paint: 0x0284c7, accent: 0xf8fafc, caliper: 0xf97316, skill: 1.0 },
+  { name: 'T. Nakamura', code: 'NAK', paint: 0xbe185d, accent: 0xfde68a, caliper: 0x22d3ee, skill: 1.0 },
 ];
 
 export const TIME_PRESETS = {

@@ -165,7 +165,8 @@ class ApexGTGame {
     this.player = new Vehicle('player', 'APEX DRIVER', playerModel, true);
     this.player.colorHex = this.selectedPaint.hex;
 
-    // 5 AI GT3 Rivals
+    // 11 AI GT3 Rivals (full 12-car race grid!)
+    const lanes = [-2.8, 2.8, 0.0, -2.1, 2.1, -1.2, 1.2, -3.0, 3.0, -0.8, 0.8];
     const aiCars = AI_ROSTER.map((spec, idx) => {
       const m = createCarModel({
         paintHex: spec.paint,
@@ -179,12 +180,16 @@ class ApexGTGame {
       const car = new Vehicle(`ai-${idx}`, spec.name, m, false);
       car.aiSkill = spec.skill;
       car.colorHex = spec.paint;
-      car.aiLane = (idx % 2 === 0 ? -1 : 1) * 2.2;
+      car.aiLane = lanes[idx % lanes.length];
       return car;
     });
 
-    // Grid order: P1..P3 ahead, Player at P4, P5..P6 behind
-    this.cars = [aiCars[0], aiCars[1], aiCars[2], this.player, aiCars[3], aiCars[4]];
+    // Grid order: P1..P6 ahead, Player at P7 mid-pack, P8..P12 behind
+    this.cars = [
+      aiCars[0], aiCars[1], aiCars[2], aiCars[3], aiCars[4], aiCars[5],
+      this.player,
+      aiCars[6], aiCars[7], aiCars[8], aiCars[9], aiCars[10],
+    ];
   }
 
   _initHUD() {
