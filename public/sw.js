@@ -1,4 +1,4 @@
-const CACHE_NAME = 'apex-gt-pwa-v1';
+const CACHE_NAME = 'apex-gt-pwa-v2';
 const APP_SHELL = [
   '/',
   '/index.html',

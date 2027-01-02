@@ -140,7 +140,7 @@ export class RaceHUD {
       <div class="loading-overlay" id="loading-overlay">
         <div class="logo-stage">
           <div class="logo-emblem-wrap">
-            <img class="logo-monkey-img" src="/logo-monkey.jpg" alt="APEX GT Monkey Racing Logo" />
+            <img class="logo-monkey-img" src="/logo-monkey-v2.jpg" alt="APEX GT Monkey Racing Logo" />
             <div class="logo-sheen" aria-hidden="true"></div>
           </div>
           <div class="loading-eyebrow">Monkey Motorsport</div>
@@ -156,7 +156,7 @@ export class RaceHUD {
         <div class="menu-top">
           <div class="brand-lockup">
             <div class="brand-lockup-row">
-              <img class="brand-monkey-badge" src="/logo-monkey.jpg" alt="Monkey Racing Emblem" />
+              <img class="brand-monkey-badge" src="/logo-monkey-v2.jpg" alt="Monkey Racing Emblem" />
               <div>
                 <div class="brand-eyebrow">Monkey Motorsport</div>
                 <div class="brand-title">APEX <span>GT</span></div>
