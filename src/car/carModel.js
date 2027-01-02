@@ -39,23 +39,23 @@ function ensureSharedNitroAssets() {
   };
 
   sharedNitroOuterGeo = makePlumeGeo([
-    [0.068, 0.0],
-    [0.108, 0.16],
-    [0.132, 0.42],
-    [0.118, 0.88],
-    [0.082, 1.48],
-    [0.042, 2.02],
-    [0.006, 2.48],
-  ], 16);
+    [0.072, 0.0],
+    [0.128, 0.16],
+    [0.168, 0.44],
+    [0.155, 0.96],
+    [0.112, 1.65],
+    [0.058, 2.38],
+    [0.008, 3.05],
+  ], 18);
 
   sharedNitroCoreGeo = makePlumeGeo([
-    [0.048, 0.0],
-    [0.07, 0.16],
-    [0.07, 0.44],
-    [0.048, 0.96],
-    [0.022, 1.48],
-    [0.003, 1.85],
-  ], 12);
+    [0.054, 0.0],
+    [0.088, 0.16],
+    [0.092, 0.48],
+    [0.068, 1.08],
+    [0.032, 1.72],
+    [0.004, 2.22],
+  ], 14);
 
   const nitroVert = /* glsl */ `
     uniform float uTime;
@@ -103,39 +103,40 @@ function ensureSharedNitroAssets() {
 
     void main() {
       float t = clamp(vUv.y, 0.0, 1.0);
-      float ndv = max(0.0, dot(normalize(vNrm), normalize(vView)));
-      float fresnel = pow(ndv, mix(1.0, 1.45, uIsCore));
+      // Volumetric floor keeps the jet bright and roaring even straight down the exhaust axis in chase cam!
+      float ndv = abs(dot(normalize(vNrm), normalize(vView)));
+      float edge = smoothstep(0.0, 0.45, ndv) * 0.68 + 0.32;
 
-      float n1 = vnoise(vec2(vUv.x * 7.0, t * 4.5 - uTime * 9.0));
-      float n2 = vnoise(vec2(vUv.x * 11.0 + 1.7, t * 7.5 - uTime * 14.0));
+      float n1 = vnoise(vec2(vUv.x * 7.0, t * 4.5 - uTime * 10.5));
+      float n2 = vnoise(vec2(vUv.x * 11.0 + 1.7, t * 7.5 - uTime * 16.0));
       float streak = n1 * 0.62 + n2 * 0.38;
 
-      float tipFade = 1.0 - smoothstep(mix(0.32, 0.25, uIsCore), 0.98, t + (streak - 0.5) * 0.32);
-      float mouthFade = smoothstep(0.0, 0.06, t);
+      float tipFade = 1.0 - smoothstep(mix(0.36, 0.28, uIsCore), 0.99, t + (streak - 0.5) * 0.28);
+      float mouthFade = smoothstep(0.0, 0.04, t);
 
-      float machWave = 0.5 + 0.5 * cos(t * 21.0 - uTime * 20.0);
-      float mach = pow(machWave, 3.0) * (1.0 - smoothstep(0.08, 0.78, t)) * smoothstep(0.02, 0.14, t);
+      float machWave = 0.5 + 0.5 * cos(t * 22.0 - uTime * 24.0);
+      float mach = pow(machWave, 2.8) * (1.0 - smoothstep(0.06, 0.82, t)) * smoothstep(0.02, 0.12, t);
 
-      vec3 cWhite = vec3(0.95, 0.99, 1.0);
-      vec3 cCyan = vec3(0.0, 0.86, 1.0);
-      vec3 cCobalt = vec3(0.11, 0.35, 0.98);
-      vec3 cViolet = vec3(0.46, 0.17, 0.94);
+      vec3 cWhite = vec3(0.96, 1.0, 1.0);
+      vec3 cCyan = vec3(0.02, 0.88, 1.0);
+      vec3 cCobalt = vec3(0.10, 0.38, 1.0);
+      vec3 cViolet = vec3(0.48, 0.18, 0.98);
 
       vec3 col;
       if (uIsCore > 0.5) {
-        col = mix(cWhite, cCyan, smoothstep(0.18, 0.76, t));
-        col = mix(col, cWhite, mach * 0.7);
+        col = mix(cWhite, cCyan, smoothstep(0.22, 0.82, t));
+        col = mix(col, cWhite, mach * 0.78);
       } else {
-        vec3 baseCol = mix(cCyan, cCobalt, smoothstep(0.14, 0.62, t));
-        baseCol = mix(baseCol, cViolet, smoothstep(0.55, 0.96, t));
-        col = mix(baseCol, cCyan, mach * 0.52);
-        col = mix(vec3(0.52, 0.28, 1.0), col, smoothstep(0.0, 0.12, t));
+        vec3 baseCol = mix(cCyan, cCobalt, smoothstep(0.18, 0.66, t));
+        baseCol = mix(baseCol, cViolet, smoothstep(0.60, 0.98, t));
+        col = mix(baseCol, cCyan, mach * 0.62);
+        col = mix(vec3(0.54, 0.30, 1.0), col, smoothstep(0.0, 0.10, t));
       }
 
-      float bodyAlpha = mouthFade * tipFade * fresnel;
-      float power = mix(0.95, 1.65, uIsCore) * (0.85 + streak * 0.32 + mach * 0.55) * (1.0 + uIgnite * 0.75);
-      float finalA = clamp(bodyAlpha * uAlpha, 0.0, 1.0);
-      gl_FragColor = vec4(col * power * bodyAlpha * uAlpha, finalA);
+      // Single alpha multiply (no squaring!) + HDR power so UnrealBloomPass wraps jets in electric blue halo
+      float bodyAlpha = mouthFade * tipFade * edge * uAlpha;
+      float power = mix(1.42, 2.45, uIsCore) * (0.88 + streak * 0.34 + mach * 0.62) * (1.0 + uIgnite * 0.85);
+      gl_FragColor = vec4(col * power * bodyAlpha, clamp(bodyAlpha, 0.0, 1.0));
     }
   `;
 
@@ -857,22 +858,55 @@ export function createCarModel(options = {}) {
           map: sharedGlowTex,
           color: 0x38e8ff,
           transparent: true,
-          opacity: 0.85,
+          opacity: 0.95,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
         })
       );
-      flare.position.set(fx, 0.62, -2.5);
-      flare.scale.set(0.85, 0.72, 1);
+      flare.position.set(fx, 0.62, -2.52);
+      flare.scale.set(1.25, 1.02, 1);
       nitroGroup.add(flare);
       nitroFlares.push(flare);
     }
   });
 
+  // Wide rear diffuser cyan bloom halo & clean supersonic shock ring on ignition (player car, zero sparkles!)
+  let nitroWash = null;
+  let nitroShockRing = null;
+  let nitroShockMat = null;
+  let nitroShockT = 1.0;
+  if (isPlayer) {
+    nitroWash = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: sharedGlowTex,
+        color: 0x0ea5e9,
+        transparent: true,
+        opacity: 0.62,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    nitroWash.position.set(0, 0.56, -2.62);
+    nitroWash.scale.set(2.4, 1.18, 1);
+    nitroGroup.add(nitroWash);
+
+    nitroShockMat = new THREE.MeshBasicMaterial({
+      color: 0x7ce8ff,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    nitroShockRing = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.032, 8, 28), nitroShockMat);
+    nitroShockRing.position.set(0, 0.62, -2.58);
+    nitroShockRing.visible = false;
+    bodyTilt.add(nitroShockRing);
+  }
+
   // Smooth electric-blue rear diffuser & wet-road bounce light while Nitrous fires (player car)
-  const nitroLight = isPlayer ? new THREE.PointLight(0x0ea5e9, 0.0, 15.0, 1.55) : null;
+  const nitroLight = isPlayer ? new THREE.PointLight(0x0ea5e9, 0.0, 18.0, 1.45) : null;
   if (nitroLight) {
-    nitroLight.position.set(0, 0.56, -3.05);
+    nitroLight.position.set(0, 0.58, -3.15);
     bodyTilt.add(nitroLight);
   }
   let smoothNitroLight = 0;
@@ -1238,10 +1272,25 @@ export function createCarModel(options = {}) {
     const boosting = !!state.boosting;
     if (boosting && !wasBoosting) {
       nitroIgnitePulse = 1.0; // Clean explosive ignition surge!
+      if (nitroShockRing) {
+        nitroShockT = 0.0;
+        nitroShockRing.visible = true;
+      }
     }
     wasBoosting = boosting;
     if (nitroIgnitePulse > 0) {
-      nitroIgnitePulse = Math.max(0, nitroIgnitePulse - dt * 4.5);
+      nitroIgnitePulse = Math.max(0, nitroIgnitePulse - dt * 4.2);
+    }
+
+    // Supersonic expanding ignition shock ring (zero sparkles, pure clean wave)
+    if (nitroShockRing && nitroShockT < 1.0) {
+      nitroShockT = Math.min(1.0, nitroShockT + dt * 3.5);
+      const ease = 1 - Math.pow(1 - nitroShockT, 2.4);
+      const s = 1.0 + ease * 5.2;
+      nitroShockRing.scale.set(s * 1.18, s * 0.88, 1);
+      nitroShockRing.position.z = -2.58 - ease * 2.1;
+      nitroShockMat.opacity = (1 - nitroShockT) * 0.85;
+      if (nitroShockT >= 1.0) nitroShockRing.visible = false;
     }
 
     const backfireOn = !boosting && state.flameTimer > 0;
@@ -1250,25 +1299,30 @@ export function createCarModel(options = {}) {
 
     if (boosting) {
       const tNow = performance.now() * 0.001;
-      const surgeLen = 1.0 + nitroIgnitePulse * 0.52;
-      const surgeW = 1.0 + nitroIgnitePulse * 0.24;
+      const surgeLen = 1.0 + nitroIgnitePulse * 0.55;
+      const surgeW = 1.0 + nitroIgnitePulse * 0.28;
       sharedNitroUniformTime.value = tNow;
       if (isPlayer) {
         sharedNitroUniformIgnite.value = nitroIgnitePulse;
       }
       nitroPipeJets.forEach((jet, ji) => {
-        const breathe = 0.96 + Math.sin(tNow * 24 + ji * 1.9) * 0.06;
+        const breathe = 0.96 + Math.sin(tNow * 26 + ji * 1.9) * 0.08;
         jet.scale.set(surgeW, surgeW, breathe * surgeLen);
       });
       nitroFlares.forEach((fl, fi) => {
-        const pulse = 0.9 + Math.sin(tNow * 28 + fi * 2.3) * 0.1;
-        const fs = pulse + nitroIgnitePulse * 0.72;
-        fl.scale.set(fs * 1.08, fs * 0.88, 1);
-        fl.material.opacity = Math.min(1, 0.76 + nitroIgnitePulse * 0.22);
+        const pulse = 1.15 + Math.sin(tNow * 30 + fi * 2.3) * 0.14;
+        const fs = pulse + nitroIgnitePulse * 0.85;
+        fl.scale.set(fs * 1.18, fs * 0.95, 1);
+        fl.material.opacity = Math.min(1, 0.86 + nitroIgnitePulse * 0.14);
       });
+      if (nitroWash) {
+        const ws = 1.0 + Math.sin(tNow * 20) * 0.06 + nitroIgnitePulse * 0.35;
+        nitroWash.scale.set(2.45 * ws, 1.22 * ws, 1);
+        nitroWash.material.opacity = Math.min(0.82, 0.55 + nitroIgnitePulse * 0.25);
+      }
       if (nitroLight) {
-        const targetI = (isNightRef ? 26 : 16) + nitroIgnitePulse * 18 + Math.sin(tNow * 22) * 2.5;
-        smoothNitroLight += (targetI - smoothNitroLight) * Math.min(1, dt * 16);
+        const targetI = (isNightRef ? 34 : 22) + nitroIgnitePulse * 24 + Math.sin(tNow * 22) * 3.0;
+        smoothNitroLight += (targetI - smoothNitroLight) * Math.min(1, dt * 18);
         nitroLight.intensity = smoothNitroLight;
       }
     } else {
