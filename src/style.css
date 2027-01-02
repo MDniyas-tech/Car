@@ -581,7 +581,6 @@ body {
 /* Clean full-screen racing view: hides telemetry HUD automatically after race starts (desktop + phone!) */
 .race-hud.clean-view .hud-top-left,
 .race-hud.clean-view .hud-bottom-left,
-.race-hud.clean-view .speed-cluster,
 .race-hud.clean-view .drift-tag,
 .race-hud.clean-view .slipstream-tag,
 .race-hud.clean-view .wrong-way {
@@ -678,7 +677,7 @@ body {
 .nitro-meter.nitro-bottle {
   position: fixed;
   right: max(16px, env(safe-area-inset-right, 16px));
-  top: 50%;
+  top: calc(50% - 48px);
   transform: translateY(-50%);
   width: 62px;
   padding: 6px 6px 8px;
@@ -1280,20 +1279,109 @@ body {
 }
 
 /* Bottom-right Speedometer Cluster */
-.speed-cluster {
+/* === ICONIC NFS MOST WANTED (2005) ANALOG-DIGITAL TACHOMETER SPEEDOMETER === */
+.speed-cluster.mw-speedo {
+  position: fixed;
+  bottom: max(16px, env(safe-area-inset-bottom, 16px));
+  right: max(18px, env(safe-area-inset-right, 18px));
+  width: 196px;
+  height: 196px;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 10;
+  filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.72));
+  transition: filter 0.14s ease;
+}
+
+.speed-cluster.mw-speedo.redline {
+  filter:
+    drop-shadow(0 0 18px rgba(255, 65, 25, 0.58))
+    drop-shadow(0 10px 24px rgba(0, 0, 0, 0.72));
+}
+
+.speed-cluster.mw-speedo.boosting {
+  filter:
+    drop-shadow(0 0 22px rgba(0, 212, 255, 0.65))
+    drop-shadow(0 10px 24px rgba(0, 0, 0, 0.72));
+}
+
+.mw-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.mw-readout {
   position: absolute;
-  bottom: 24px;
-  right: 24px;
-  width: 240px;
-  padding: 14px 16px 12px;
-  border-radius: 16px;
-  background: var(--bg-glass-strong);
-  border: 1px solid var(--border-glass);
-  backdrop-filter: blur(14px);
+  left: 50%;
+  bottom: 24%;
+  transform: translateX(-50%);
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  align-items: center;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.speed-num.mw-speed-num {
+  font-family: var(--font-display);
+  font-size: 2.35rem;
+  font-weight: 800;
+  font-style: italic;
+  color: #fff7ed;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95), 0 0 14px rgba(251, 146, 60, 0.35);
+}
+
+.speed-cluster.mw-speedo.boosting .speed-num.mw-speed-num {
+  color: #e0fcff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95), 0 0 16px rgba(0, 229, 255, 0.75);
+}
+
+.mw-bottom-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.mw-unit {
+  font-family: var(--font-display);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #fde68a;
+  opacity: 0.9;
+}
+
+.mw-gear-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #ff7a1a 0%, #c2410c 100%);
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 0.76rem;
+  font-weight: 800;
+  font-style: italic;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+
+.speed-cluster.mw-speedo.redline .mw-gear-box {
+  background: linear-gradient(180deg, #ff2a1a 0%, #991b1b 100%);
 }
 
 .rpm-bar-wrap {
@@ -2162,20 +2250,23 @@ body {
     border-radius: 6px;
   }
 
-  /* Move speedometer to top-center so it NEVER sits behind BRAKE/GAS pedals or DRIFT/NITRO! */
-  .speed-cluster {
-    top: max(8px, env(safe-area-inset-top, 8px));
+  /* Move NFS Most Wanted speedometer cleanly to top-center on landscape phones! */
+  .speed-cluster.mw-speedo {
+    top: max(6px, env(safe-area-inset-top, 6px));
     bottom: auto;
     right: auto;
     left: 50%;
-    transform: translateX(-50%) scale(0.66);
-    transform-origin: top center;
-    width: 196px;
-    padding: 8px 12px;
+    transform: translateX(-50%);
+    width: 112px;
+    height: 112px;
+    padding: 0;
   }
-  .speed-num { font-size: 2.4rem; }
+  .speed-cluster.mw-speedo .mw-readout { bottom: 22%; }
+  .speed-num.mw-speed-num { font-size: 1.38rem; }
+  .mw-unit { font-size: 0.42rem; }
+  .mw-gear-box { min-width: 14px; height: 13px; font-size: 0.56rem; padding: 0 3px; }
   .drift-tag { bottom: 148px; }
-  .slipstream-tag { top: 82px; }
+  .slipstream-tag { top: 122px; }
 
   /* Compact Pause / Settings modal so Title, sliders, Resume, Restart & Back to Garage ALL fit! */
   .modal-card {

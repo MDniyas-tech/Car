@@ -71,6 +71,40 @@ export class RaceHUD {
 
     const rpmSegs = Array.from({ length: 18 }, (_, i) => `<div class="rpm-seg" data-seg="${i}"></div>`).join('');
 
+    // Build authentic NFS Most Wanted (2005) curved tachometer ticks & 0-9 numerals
+    const mwTicks = [];
+    const mwLabels = [];
+    const cx = 110;
+    const cy = 110;
+    const startDeg = -225; // bottom-left (0 RPM)
+    const sweepDeg = 270;  // sweeps clockwise to bottom-right (9000 RPM)
+    const majorCount = 9;
+    const minorTotal = 36;
+    for (let i = 0; i <= minorTotal; i++) {
+      const frac = i / minorTotal;
+      const deg = startDeg + frac * sweepDeg;
+      const rad = (deg * Math.PI) / 180;
+      const isMajor = i % 4 === 0;
+      const isRed = i >= 28; // 7k–9k redline zone!
+      const rOut = 92;
+      const rIn = isMajor ? 79 : 85;
+      const x1 = (cx + Math.cos(rad) * rIn).toFixed(1);
+      const y1 = (cy + Math.sin(rad) * rIn).toFixed(1);
+      const x2 = (cx + Math.cos(rad) * rOut).toFixed(1);
+      const y2 = (cy + Math.sin(rad) * rOut).toFixed(1);
+      const col = isRed ? (isMajor ? '#ff3b1f' : '#ff6b35') : (isMajor ? '#fff7ed' : 'rgba(255,237,213,0.62)');
+      mwTicks.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${isMajor ? 2.8 : 1.5}" stroke-linecap="round"/>`);
+      if (isMajor) {
+        const num = i / 4;
+        const rTxt = 66;
+        const tx = (cx + Math.cos(rad) * rTxt).toFixed(1);
+        const ty = (cy + Math.sin(rad) * rTxt + 4).toFixed(1);
+        mwLabels.push(`<text x="${tx}" y="${ty}" text-anchor="middle" fill="${isRed ? '#ff5733' : '#fde68a'}" font-size="${num === 0 || num === majorCount ? 12 : 13}" font-weight="800" font-style="italic" font-family="Rajdhani, sans-serif">${num}</text>`);
+      }
+    }
+    const mwTicksSvg = mwTicks.join('');
+    const mwLabelsSvg = mwLabels.join('');
+
     this.root.innerHTML = `
       <!-- Loading Overlay -->
       <div class="loading-overlay" id="loading-overlay">
@@ -272,25 +306,67 @@ export class RaceHUD {
           <span><span class="kbd">R</span> Reset</span>
         </div>
 
-        <div class="speed-cluster">
-          <div class="rpm-bar-wrap" id="rpm-bar">${rpmSegs}</div>
-          <div class="speed-main">
-            <div class="speed-num-wrap">
-              <div class="speed-num" id="hud-speed">0</div>
-              <div class="speed-unit">KM / H</div>
-            </div>
-            <div class="gear-badge">
-              <span class="gb-lbl">GEAR</span>
-              <span class="gb-val" id="hud-gear">1</span>
+        <div class="speed-cluster mw-speedo" id="mw-speedo" aria-label="Speedometer and Tachometer">
+          <svg class="mw-svg" viewBox="0 0 220 220" aria-hidden="true">
+            <defs>
+              <linearGradient id="mwRpmGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#f59e0b" />
+                <stop offset="55%" stop-color="#ff8c1a" />
+                <stop offset="82%" stop-color="#ff3b1f" />
+                <stop offset="100%" stop-color="#ff1a1a" />
+              </linearGradient>
+              <linearGradient id="mwNeedleGrad" x1="0%" y1="100%" x2="0%" y2="0%">
+                <stop offset="0%" stop-color="#ff3b1f" />
+                <stop offset="70%" stop-color="#ff7a1a" />
+                <stop offset="100%" stop-color="#ffffff" />
+              </linearGradient>
+              <filter id="mwGlow" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="2.8" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+            <!-- Outer Most Wanted brushed dark bezel ring -->
+            <circle cx="110" cy="110" r="103" fill="rgba(12, 10, 8, 0.78)" stroke="rgba(251, 191, 36, 0.42)" stroke-width="2.5" />
+            <circle cx="110" cy="110" r="97" fill="none" stroke="rgba(255, 255, 255, 0.14)" stroke-width="1" />
+            <!-- Background 270° swept track -->
+            <path d="M 44.2 175.8 A 93 93 0 1 1 175.8 175.8" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="10" stroke-linecap="round" />
+            <!-- Redline sector (7k - 9k) -->
+            <path d="M 192.2 67.1 A 93 93 0 0 1 175.8 175.8" fill="none" stroke="rgba(255, 45, 25, 0.42)" stroke-width="10" stroke-linecap="round" />
+            <!-- Dynamic RPM glowing sweep arc (total arc length ~ 438) -->
+            <path id="mw-rpm-arc" d="M 44.2 175.8 A 93 93 0 1 1 175.8 175.8" fill="none" stroke="url(#mwRpmGrad)" stroke-width="8" stroke-linecap="round" stroke-dasharray="438" stroke-dashoffset="438" filter="url(#mwGlow)" />
+            <!-- Inner electric-cyan mini NOS arc along bottom rim -->
+            <path d="M 68 181 A 82 82 0 0 0 152 181" fill="none" stroke="rgba(56,189,248,0.18)" stroke-width="4.5" stroke-linecap="round" />
+            <path id="mw-nos-arc" d="M 68 181 A 82 82 0 0 0 152 181" fill="none" stroke="#00e5ff" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="90" stroke-dashoffset="0" />
+            <!-- Radial ticks & numerals 0..9 -->
+            ${mwTicksSvg}
+            ${mwLabelsSvg}
+            <!-- RPM x1000 subtle tag -->
+            <text x="110" y="54" text-anchor="middle" fill="rgba(253,230,138,0.68)" font-size="8" font-weight="700" letter-spacing="1.2" font-family="Rajdhani, sans-serif">x1000 RPM</text>
+            <!-- Sweeping analog tachometer needle -->
+            <g id="mw-needle" transform="rotate(-135 110 110)">
+              <polygon points="107.2,116 112.8,116 110.9,24 109.1,24" fill="url(#mwNeedleGrad)" filter="url(#mwGlow)" />
+            </g>
+            <!-- Center metallic hub cap -->
+            <circle cx="110" cy="110" r="10.5" fill="#171412" stroke="#f59e0b" stroke-width="2" />
+            <circle cx="110" cy="110" r="4" fill="#ff5722" />
+          </svg>
+          <!-- Digital Speed & Gear overlay positioned in classic Most Wanted lower center -->
+          <div class="mw-readout">
+            <div class="speed-num mw-speed-num" id="hud-speed">0</div>
+            <div class="mw-bottom-meta">
+              <span class="mw-unit">KM/H</span>
+              <span class="mw-gear-box" id="hud-gear">1</span>
             </div>
           </div>
-          <div class="boost-row">
-            <span class="boost-lbl">DRS</span>
-            <div class="boost-track"><div class="boost-fill" id="hud-boost"></div></div>
-          </div>
-          <div class="pedal-row">
-            <div class="pedal-bar"><div class="pedal-fill-thr" id="hud-thr"></div></div>
-            <div class="pedal-bar"><div class="pedal-fill-brk" id="hud-brk"></div></div>
+          <!-- Hidden legacy refs kept in sync without extra queries -->
+          <div style="display:none;" aria-hidden="true">
+            <div id="rpm-bar">${rpmSegs}</div>
+            <div id="hud-boost"></div>
+            <div id="hud-thr"></div>
+            <div id="hud-brk"></div>
           </div>
         </div>
 
@@ -512,6 +588,10 @@ export class RaceHUD {
     this.elNitroMeter = q('nitro-meter');
     this.elNmFill = q('nm-fill');
     this.elNmPct = q('nm-pct');
+    this.elMwSpeedo = q('mw-speedo');
+    this.elMwNeedle = q('mw-needle');
+    this.elMwRpmArc = q('mw-rpm-arc');
+    this.elMwNosArc = q('mw-nos-arc');
     this.elLap = q('hud-lap');
     this.elLapsTotal = q('hud-laps-total');
     this.elTime = q('hud-time');
@@ -1193,6 +1273,23 @@ export class RaceHUD {
     }
     this.elThr.style.width = `${Math.round(player.throttle * 100)}%`;
     this.elBrk.style.width = `${Math.round(player.braking * 100)}%`;
+
+    const rpm = Math.max(0, Math.min(1, player.rpmNorm || 0));
+    if (this.elMwNeedle) {
+      // Sweep -135° (0 RPM) clockwise to +135° (9000 RPM)
+      const deg = -135 + rpm * 270;
+      this.elMwNeedle.setAttribute('transform', `rotate(${deg.toFixed(1)} 110 110)`);
+    }
+    if (this.elMwRpmArc) {
+      this.elMwRpmArc.setAttribute('stroke-dashoffset', String((438 * (1 - rpm)).toFixed(1)));
+    }
+    if (this.elMwNosArc) {
+      this.elMwNosArc.setAttribute('stroke-dashoffset', String((90 * (1 - fuel)).toFixed(1)));
+    }
+    if (this.elMwSpeedo) {
+      this.elMwSpeedo.classList.toggle('redline', rpm > 0.82);
+      this.elMwSpeedo.classList.toggle('boosting', !!player.boosting);
+    }
 
     const lit = Math.round(player.rpmNorm * this.rpmSegs.length);
     this.rpmSegs.forEach((seg, i) => {
