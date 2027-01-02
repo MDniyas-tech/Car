@@ -12,8 +12,9 @@ import { createGlowTexture, createSmokeTexture } from '../world/textures.js';
  * - Distant sheet-lightning flashes during Storm weather
  */
 export class AtmosphereSystem {
-  constructor(scene) {
+  constructor(scene, isMobile = false) {
     this.scene = scene;
+    this.isMobile = !!isMobile;
     this.targetPreset = WEATHER_PRESETS.clear;
     this.state = {
       cloudCoverage: WEATHER_PRESETS.clear.cloudCoverage,
@@ -42,7 +43,7 @@ export class AtmosphereSystem {
   }
 
   _buildRainSystem() {
-    this.rainCount = 900;
+    this.rainCount = this.isMobile ? 400 : 750;
     const positions = new Float32Array(this.rainCount * 2 * 3);
     this.rainOffsets = new Float32Array(this.rainCount * 3);
     this.rainSpeeds = new Float32Array(this.rainCount);
@@ -69,7 +70,7 @@ export class AtmosphereSystem {
   }
 
   _buildDustMotes() {
-    this.dustCount = 260;
+    this.dustCount = this.isMobile ? 140 : 220;
     const positions = new Float32Array(this.dustCount * 3);
     this.dustBase = new Float32Array(this.dustCount * 3);
     for (let i = 0; i < this.dustCount; i++) {

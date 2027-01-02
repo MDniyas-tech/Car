@@ -163,9 +163,10 @@ const SKY_FRAG = /* glsl */ `
 `;
 
 export class SkyEnvironment {
-  constructor(scene, renderer) {
+  constructor(scene, renderer, isMobile = false) {
     this.scene = scene;
     this.renderer = renderer;
+    this.isMobile = !!isMobile;
     this.pmrem = new THREE.PMREMGenerator(renderer);
     this.pmrem.compileEquirectangularShader();
     this.envRT = null;
@@ -200,16 +201,17 @@ export class SkyEnvironment {
     // Primary Sun / Moon key light with tight high-res soft-penumbra PCF shadow map following player
     this.sunLight = new THREE.DirectionalLight(0xffcf94, 3.1);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
+    const shadowRes = this.isMobile ? 1024 : 2048;
+    this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.sunLight.shadow.camera.near = 10;
     this.sunLight.shadow.camera.far = 320;
-    const d = 76; // tight frustum around hero & nearby rivals for sharper soft shadows!
+    const d = this.isMobile ? 64 : 76; // tight frustum around hero & nearby rivals for sharper soft shadows!
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.radius = 4.2;
-    this.sunLight.shadow.blurSamples = 12;
+    this.sunLight.shadow.radius = this.isMobile ? 3.2 : 4.2;
+    this.sunLight.shadow.blurSamples = this.isMobile ? 6 : 8;
     this.sunLight.shadow.bias = -0.00028;
     this.sunLight.shadow.normalBias = 0.028;
     scene.add(this.sunLight);

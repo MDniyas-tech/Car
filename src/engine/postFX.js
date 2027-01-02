@@ -46,20 +46,20 @@ const GodRaysShader = {
         return;
       }
 
-      vec2 deltaTex = (vUv - uSunScreenPos) * (uDensity / 32.0);
+      vec2 deltaTex = (vUv - uSunScreenPos) * (uDensity / 16.0);
       vec2 coord = vUv;
       float illumDecay = 1.0;
       vec3 rays = vec3(0.0);
 
-      for (int i = 0; i < 32; i++) {
+      for (int i = 0; i < 16; i++) {
         coord -= deltaTex;
         vec2 c = clamp(coord, vec2(0.001), vec2(0.999));
         vec3 s = texture2D(tDiffuse, c).rgb;
         // Isolate solar/moonlight/HDR light sources so clearcoat reflections stay crisp
         float lum = dot(s, vec3(0.299, 0.587, 0.114));
         float mask = smoothstep(1.18, 2.05, lum);
-        rays += s * mask * illumDecay * uWeight;
-        illumDecay *= uDecay;
+        rays += s * mask * illumDecay * (uWeight * 1.65);
+        illumDecay *= 0.89;
       }
 
       // Soft radial atmospheric falloff with safety clamp
@@ -249,24 +249,25 @@ const ColorGradeShader = {
 };
 
 export class PostFXPipeline {
-  constructor(renderer, scene, camera) {
+  constructor(renderer, scene, camera, isMobile = false) {
     this.renderer = renderer;
     this.scene = scene;
     this.camera = camera;
+    this.isMobile = !!isMobile;
     this.enabled = true;
 
     this.features = {
       bloom: true,
-      godRays: true,
-      motionBlur: true,
-      reflections: true,
+      godRays: !this.isMobile,
+      motionBlur: !this.isMobile,
+      reflections: !this.isMobile,
       ao: true,
     };
 
     try {
       const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
         type: THREE.HalfFloatType,
-        samples: 2,
+        samples: 0,
       });
       this.composer = new EffectComposer(renderer, rt);
     } catch {
@@ -276,21 +277,23 @@ export class PostFXPipeline {
     this.renderPass = new RenderPass(scene, camera);
     this.composer.addPass(this.renderPass);
 
-    // Neon Bloom pass (tuned threshold so ONLY HDR emissives/neon/headlights/sun bloom!)
+    // Half-resolution Neon Bloom pass (~4x faster GPU fillrate with softer cinematic falloff!)
     this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      new THREE.Vector2(Math.max(1, Math.floor(window.innerWidth * 0.5)), Math.max(1, Math.floor(window.innerHeight * 0.5))),
       0.45,
       0.48,
       0.86
     );
     this.composer.addPass(this.bloomPass);
 
-    // Volumetric Sun God Rays pass
+    // Volumetric Sun God Rays pass (skipped by default on phones for smooth FPS)
     this.godRaysPass = new ShaderPass(GodRaysShader);
+    this.godRaysPass.enabled = this.features.godRays;
     this.composer.addPass(this.godRaysPass);
 
     // Radial Speed Motion Blur + High-Speed Chromatic Aberration pass
     this.motionBlurPass = new ShaderPass(MotionBlurShader);
+    this.motionBlurPass.enabled = this.features.motionBlur;
     this.composer.addPass(this.motionBlurPass);
 
     // Per-scene Cinematic Color Grade & Photo Mode DOF pass
@@ -461,7 +464,7 @@ export class PostFXPipeline {
 
   resize(w, h) {
     this.composer.setSize(w, h);
-    this.bloomPass.resolution.set(w, h);
+    this.bloomPass.resolution.set(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
     if (this.gradePass) {
       this.gradePass.uniforms.uTexelSize.value.set(1 / Math.max(1, w), 1 / Math.max(1, h));
     }

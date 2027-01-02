@@ -719,10 +719,10 @@ export class RaceTrack {
     terrain.receiveShadow = true;
     this.scene.add(terrain);
 
-    // Real-time Planar Mirror Lake / Desert Oasis waterhole reflector
+    // Real-time Planar Mirror Lake / Desert Oasis waterhole reflector (optimized 256px)
     this.lakeReflector = createLakeReflector(this.isDesert ? 96 : 118, {
-      textureWidth: 384,
-      textureHeight: 384,
+      textureWidth: 256,
+      textureHeight: 256,
       color: this.isDesert ? 0x6b7c54 : 0xa2c6e6,
     });
     this.lakeReflector.position.set(42, -1.65, 15);
@@ -1425,8 +1425,8 @@ export class RaceTrack {
     const yaw = Math.atan2(st.x, st.z);
 
     this.roadReflector = createWetAsphaltReflector(this.roadHalfWidth * 1.92, 260, {
-      textureWidth: 512,
-      textureHeight: 512,
+      textureWidth: 256,
+      textureHeight: 256,
       strength: 0.16,
       color: 0xc2d4e8,
     });
@@ -1444,14 +1444,20 @@ export class RaceTrack {
   }
 
   setReflectionsEnabled(enabled) {
-    if (this.roadReflector) this.roadReflector.visible = enabled;
-    if (this.lakeReflector) this.lakeReflector.visible = enabled;
+    this.reflectionsEnabled = !!enabled;
+    if (this.roadReflector) this.roadReflector.visible = this.reflectionsEnabled;
+    if (this.lakeReflector) this.lakeReflector.visible = this.reflectionsEnabled;
   }
 
-  update(dt, sunDir = null) {
+  update(dt, sunDir = null, focusPos = null) {
     if (sunDir && this.sssUniforms) {
       this.sssUniforms.uSssSunDir.value.copy(sunDir);
       this.sssUniforms.uSssStrength.value = this.isNightMode ? 0.08 : 0.65;
+    }
+    // Distance-cull expensive planar lake reflector pass when far away!
+    if (focusPos && this.lakeReflector && this.reflectionsEnabled !== false) {
+      const distLake = Math.hypot(focusPos.x - 42, focusPos.z - 15);
+      this.lakeReflector.visible = distLake < 260;
     }
     if (this.roadReflector && this.roadReflector.material?.uniforms?.uTime) {
       this.roadReflector.material.uniforms.uTime.value += dt;

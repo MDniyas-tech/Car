@@ -97,7 +97,11 @@ class ApexGTGame {
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.isMobile =
+      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
+      (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+      window.innerWidth <= 900;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.15 : 1.5));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
     // PCFShadowMap respects shadow.radius for true soft feathered penumbra edges!
@@ -107,8 +111,8 @@ class ApexGTGame {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.canvasRoot.appendChild(this.renderer.domElement);
 
-    // Full Post-Processing Pipeline: Selective Neon Bloom + Sun God Rays + Velocity Motion Blur
-    this.postFX = new PostFXPipeline(this.renderer, this.scene, this.camera);
+    // Full Post-Processing Pipeline (auto-tuned half-res bloom & mobile-safe passes!)
+    this.postFX = new PostFXPipeline(this.renderer, this.scene, this.camera, this.isMobile);
 
     this.audio = new EngineAudio();
     this.vfx = new RaceVFX(this.scene);
@@ -127,14 +131,16 @@ class ApexGTGame {
 
   _initWorld() {
     this.clock = new DayNightClock(17.75); // starts at cinematic Golden Hour, smoothly transitions through Dusk -> Night -> Dawn!
-    this.env = new SkyEnvironment(this.scene, this.renderer);
+    this.env = new SkyEnvironment(this.scene, this.renderer, this.isMobile);
     this.track = new RaceTrack(this.scene, this.selectedCircuit);
+    if (this.isMobile) this.track.setReflectionsEnabled(false);
     this.collisions = new CollisionSystem(this.track);
     this.city = new CityDistrict(this.scene, this.track);
     this.metropolis = new LivingMetropolis(this.scene, this.track);
     this.traffic = new CityTrafficSystem(this.scene, this.camera);
+    if (this.isMobile) this.traffic.setDensity('low');
     this.energyFX = new EnergyFXSystem(this.scene, this.track);
-    this.atmosphere = new AtmosphereSystem(this.scene);
+    this.atmosphere = new AtmosphereSystem(this.scene, this.isMobile);
     this.atmosphere.setWeather(this.selectedWeather);
     this.atmosphere.setDesertMode(this.selectedCircuit.biome === 'desert');
 
@@ -389,6 +395,7 @@ class ApexGTGame {
     this.selectedCircuit = circuit;
     this.track.dispose();
     this.track = new RaceTrack(this.scene, circuit);
+    if (this.isMobile) this.track.setReflectionsEnabled(false);
     this.collisions?.rebuildForTrack(this.track);
     this.track.setRacingLineVisible(this.racingLineOn);
     this.track.setNightMode(this._lastNightBool || false);
@@ -537,15 +544,17 @@ class ApexGTGame {
       this._syncClockEffects(sample);
     }
     this.env.update(dt, focus);
-    this.track.update(dt, this.env.sunDir);
+    this.track.update(dt, this.env.sunDir, focus);
     const weatherState = this.atmosphere.update(dt, focus, this.player.vx, this.player.vz);
     this.env.applyWeatherState(weatherState);
     this.track.setWetness(weatherState.wetness);
-    if (this.city) this.city.update(dt, weatherState.windSpeed, weatherState.wetness);
-    if (this.metropolis) this.metropolis.update(dt, weatherState.windSpeed);
-    if (this.traffic) {
-      this.traffic.setWetness(weatherState.wetness);
-      this.traffic.update(dt);
+    if (this.selectedCircuit?.biome !== 'desert') {
+      if (this.city) this.city.update(dt, weatherState.windSpeed, weatherState.wetness);
+      if (this.metropolis) this.metropolis.update(dt, weatherState.windSpeed);
+      if (this.traffic) {
+        this.traffic.setWetness(weatherState.wetness);
+        this.traffic.update(dt);
+      }
     }
     if (this.energyFX) this.energyFX.update(dt);
 
