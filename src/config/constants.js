@@ -62,11 +62,11 @@ export const PAINT_PRESETS = [
 ];
 
 export const AI_ROSTER = [
-  { name: 'L. Bellini', code: 'BEL', paint: 0x1d4ed8, accent: 0xffffff, caliper: 0xff6b35, skill: 1.015 },
-  { name: 'K. Takahashi', code: 'TAK', paint: 0xe5e7eb, accent: 0xe11d48, caliper: 0xe11d48, skill: 0.99 },
-  { name: 'M. Lindqvist', code: 'LIN', paint: 0x0f766e, accent: 0xa7f3d0, caliper: 0xfacc15, skill: 0.965 },
-  { name: 'D. Alvarez', code: 'ALV', paint: 0xea580c, accent: 0x111827, caliper: 0x38bdf8, skill: 0.945 },
-  { name: 'S. Moreau', code: 'MOR', paint: 0xf59e0b, accent: 0x1f2937, caliper: 0xdc2626, skill: 0.925 },
+  { name: 'L. Bellini', code: 'BEL', paint: 0x1d4ed8, accent: 0xffffff, caliper: 0xff6b35, skill: 1.0 },
+  { name: 'K. Takahashi', code: 'TAK', paint: 0xe5e7eb, accent: 0xe11d48, caliper: 0xe11d48, skill: 1.0 },
+  { name: 'M. Lindqvist', code: 'LIN', paint: 0x0f766e, accent: 0xa7f3d0, caliper: 0xfacc15, skill: 1.0 },
+  { name: 'D. Alvarez', code: 'ALV', paint: 0xea580c, accent: 0x111827, caliper: 0x38bdf8, skill: 1.0 },
+  { name: 'S. Moreau', code: 'MOR', paint: 0xf59e0b, accent: 0x1f2937, caliper: 0xdc2626, skill: 1.0 },
 ];
 
 export const TIME_PRESETS = {

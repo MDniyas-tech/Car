@@ -59,21 +59,15 @@ export function computeAIInput(dt, car, track, allCars, playerProgress) {
     if (c > maxCurv) maxCurv = c;
   }
 
-  // Gentle rubber-banding so packs stay competitive and fun
-  const gap = car.totalProgress - playerProgress;
-  let paceMod = 1.0;
-  if (gap > 0.18) paceMod = 0.90;
-  else if (gap > 0.08) paceMod = 0.95;
-  else if (gap < -0.15) paceMod = 1.07;
-
+  // Equal-spec pace: every rival matches the player's exact acceleration & top speed
   const cornerMaxKmh =
-    maxCurv > 0.014 ? 122 :
-    maxCurv > 0.010 ? 156 :
-    maxCurv > 0.007 ? 198 :
-    maxCurv > 0.0045 ? 245 :
-    315;
+    maxCurv > 0.014 ? 132 :
+    maxCurv > 0.010 ? 168 :
+    maxCurv > 0.007 ? 212 :
+    maxCurv > 0.0045 ? 258 :
+    347;
 
-  const targetKmh = cornerMaxKmh * (0.94 + (car.aiSkill - 0.95) * 0.65) * paceMod;
+  const targetKmh = cornerMaxKmh;
 
   let throttle = 1.0;
   let brake = 0.0;
@@ -85,8 +79,9 @@ export function computeAIInput(dt, car, track, allCars, playerProgress) {
     brake = 0.15;
   }
 
-  // Occasional straightaway boost if behind player
-  const boost = gap < -0.05 && maxCurv < 0.004 && car.boostFuel > 0.55;
+  // Use Nitro boost on clean straights just like the player
+  const boost = maxCurv < 0.004 && car.speedKmh > 120 && car.boostFuel > 0.35;
 
+  void playerProgress;
   return { steer, throttle, brake, handbrake: false, boost };
 }
