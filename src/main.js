@@ -69,6 +69,7 @@ class ApexGTGame {
     this._initCars();
     this._initHUD();
     this._bindInputs();
+    this._initPWA();
 
     // Apply initial Golden Hour lighting & bake real-time sky reflections
     this.applyTimePreset(this.selectedTime);
@@ -222,6 +223,10 @@ class ApexGTGame {
         this.clock.autoAdvance = on;
       },
       onShakeChange: (scale) => this.cameraRig.setShakeScale(scale),
+      onVirtualKey: (code, pressed) => {
+        this.keys[code] = pressed;
+      },
+      onInstallApp: () => this.promptInstallPWA(),
       onToggleFullscreen: () => {
         if (!document.fullscreenElement) {
           document.documentElement.requestFullscreen?.().catch(() => {});
@@ -292,6 +297,32 @@ class ApexGTGame {
       this.keys = {};
       this.cameraRig.setLookBehind(false);
       this.hud.setRearActive(false);
+    });
+  }
+
+  _initPWA() {
+    this._deferredInstall = null;
+    if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
+      navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+    }
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      this._deferredInstall = e;
+      this.hud?.setInstallAvailable(true);
+    });
+    window.addEventListener('appinstalled', () => {
+      this._deferredInstall = null;
+      this.hud?.setInstallAvailable(false);
+      this.hud?.showToast('APEX GT Installed!', 1.8);
+    });
+  }
+
+  promptInstallPWA() {
+    if (!this._deferredInstall) return;
+    this._deferredInstall.prompt();
+    this._deferredInstall.userChoice?.finally(() => {
+      this._deferredInstall = null;
+      this.hud?.setInstallAvailable(false);
     });
   }
 

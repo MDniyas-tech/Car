@@ -112,6 +112,7 @@ export class RaceHUD {
             </div>
 
             <button class="race-cta" id="btn-start-race">Start Race</button>
+            <button class="install-btn" id="btn-install-app" style="display:none;">&#11015; Install App on Phone</button>
           </div>
 
           <div class="controls-legend">
@@ -189,6 +190,7 @@ export class RaceHUD {
             <button class="icon-btn" id="btn-cam" title="Switch Camera (C)">Chase</button>
             <button class="icon-btn" id="btn-rear" title="Hold or click to Look Behind (B / Tab)">Rear</button>
             <button class="icon-btn" id="btn-photo" title="Photo Mode (P)">Photo</button>
+            <button class="icon-btn" id="btn-touch" title="Toggle On-Screen Touch Controls">Touch</button>
             <button class="icon-btn" id="btn-mute" title="Toggle Audio (M)">SFX</button>
             <button class="icon-btn" id="btn-fs" title="Toggle Fullscreen">&#9974;</button>
             <button class="icon-btn" id="btn-pause" title="Pause &amp; Settings (Esc)">Pause</button>
@@ -240,6 +242,24 @@ export class RaceHUD {
           <div class="pedal-row">
             <div class="pedal-bar"><div class="pedal-fill-thr" id="hud-thr"></div></div>
             <div class="pedal-bar"><div class="pedal-fill-brk" id="hud-brk"></div></div>
+          </div>
+        </div>
+
+        <!-- Multi-Touch Mobile Racing Buttons (auto-shown on phones/tablets, toggleable via Touch button) -->
+        <div class="touch-controls" id="touch-controls" aria-label="Touch driving controls">
+          <div class="touch-left">
+            <button class="touch-btn steer-btn" data-key="KeyA" aria-label="Steer Left">&#9664;</button>
+            <button class="touch-btn steer-btn" data-key="KeyD" aria-label="Steer Right">&#9654;</button>
+          </div>
+          <div class="touch-right">
+            <div class="touch-row-top">
+              <button class="touch-btn action-btn drs-btn" data-key="ShiftLeft" aria-label="DRS Boost">DRS</button>
+              <button class="touch-btn action-btn drift-btn" data-key="Space" aria-label="Drift">DRIFT</button>
+            </div>
+            <div class="touch-row-bot">
+              <button class="touch-btn pedal-btn brk-btn" data-key="KeyS" aria-label="Brake or Reverse">BRK</button>
+              <button class="touch-btn pedal-btn gas-btn" data-key="KeyW" aria-label="Accelerate">GAS</button>
+            </div>
           </div>
         </div>
       </div>
@@ -362,6 +382,9 @@ export class RaceHUD {
     this.elBtnCam = q('btn-cam');
     this.elBtnLine = q('btn-line');
     this.elBtnMute = q('btn-mute');
+    this.elBtnTouch = q('btn-touch');
+    this.elBtnInstall = q('btn-install-app');
+    this.elTouchControls = q('touch-controls');
     this.elWrongWay = q('wrong-way');
     this.elSlipstream = q('slipstream-tag');
     this.elDriftTag = q('drift-tag');
@@ -496,6 +519,48 @@ export class RaceHUD {
       this.elBtnMute.classList.toggle('active', !this.muted);
       this.cb.onToggleMute?.(this.muted);
     });
+    if (this.elBtnInstall) {
+      this.elBtnInstall.addEventListener('click', () => this.cb.onInstallApp?.());
+    }
+    if (this.elBtnTouch && this.elTouchControls) {
+      const autoTouch =
+        (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+        'ontouchstart' in window ||
+        window.innerWidth <= 900;
+      if (autoTouch) {
+        this.elTouchControls.classList.add('force-show');
+        this.elBtnTouch.classList.add('active');
+      }
+      this.elBtnTouch.addEventListener('click', () => {
+        const on = !this.elTouchControls.classList.contains('force-show');
+        this.elTouchControls.classList.toggle('force-show', on);
+        this.elTouchControls.classList.toggle('force-hide', !on);
+        this.elBtnTouch.classList.toggle('active', on);
+      });
+    }
+
+    // True multi-touch virtual racing buttons (supports holding Gas + Steer + Drift together!)
+    this.root.querySelectorAll('.touch-btn[data-key]').forEach((btn) => {
+      const code = btn.dataset.key;
+      const activeIds = new Set();
+      const sync = () => {
+        const pressed = activeIds.size > 0;
+        btn.classList.toggle('pressed', pressed);
+        this.cb.onVirtualKey?.(code, pressed);
+      };
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        btn.setPointerCapture?.(e.pointerId);
+        activeIds.add(e.pointerId);
+        sync();
+      });
+      const release = (e) => {
+        if (activeIds.delete(e.pointerId)) sync();
+      };
+      btn.addEventListener('pointerup', release);
+      btn.addEventListener('pointercancel', release);
+      btn.addEventListener('contextmenu', (e) => e.preventDefault());
+    });
     this.root.querySelector('#btn-fs').addEventListener('click', () => this.cb.onToggleFullscreen?.());
     this.root.querySelector('#btn-pause').addEventListener('click', () => this.cb.onTogglePause?.());
     this.root.querySelector('#btn-resume').addEventListener('click', () => this.cb.onTogglePause?.());
@@ -617,6 +682,12 @@ export class RaceHUD {
 
   setRainGlass(opacity) {
     if (this.elRainGlass) this.elRainGlass.style.opacity = String(Math.max(0, Math.min(0.85, opacity)));
+  }
+
+  setInstallAvailable(show) {
+    if (this.elBtnInstall) {
+      this.elBtnInstall.style.display = show ? 'flex' : 'none';
+    }
   }
 
   setRearActive(on) {
