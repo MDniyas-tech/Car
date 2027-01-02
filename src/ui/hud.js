@@ -303,9 +303,9 @@ export class RaceHUD {
             <div class="setting-row">
               <span>Color Grade</span>
               <div class="fx-chip-row" style="width:225px;grid-template-columns:repeat(4,1fr);" id="opt-grade">
-                <button class="fx-chip active" data-cg="cinema">Cinema</button>
+                <button class="fx-chip" data-cg="cinema">Cinema</button>
                 <button class="fx-chip" data-cg="vivid">Vivid</button>
-                <button class="fx-chip" data-cg="desert">Warm</button>
+                <button class="fx-chip active" data-cg="desert">Warm</button>
                 <button class="fx-chip" data-cg="noir">Noir</button>
               </div>
             </div>

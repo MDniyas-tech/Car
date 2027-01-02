@@ -300,6 +300,8 @@ export class PostFXPipeline {
     this.gradePass = new ShaderPass(ColorGradeShader);
     this.gradePass.uniforms.uTexelSize.value.set(1 / Math.max(1, window.innerWidth), 1 / Math.max(1, window.innerHeight));
     this.composer.addPass(this.gradePass);
+    this._gradePreset = 'desert';
+    this.setColorGrade('desert');
 
     // Tone Mapping & sRGB Output pass
     this.composer.addPass(new OutputPass());
