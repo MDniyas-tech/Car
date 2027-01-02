@@ -254,8 +254,6 @@ export class PostFXPipeline {
 
     this._photoExposure = 1.0;
     this._adaptedExposure = 1.0;
-    this._impactChroma = 0;
-    this._impactExpKick = 0;
 
     this._sunWorldPos = new THREE.Vector3();
     this._camFwd = new THREE.Vector3();
@@ -302,11 +300,6 @@ export class PostFXPipeline {
     }
   }
 
-  addImpactPulse(strength = 0.6) {
-    this._impactChroma = Math.min(0.022, this._impactChroma + strength * 0.018);
-    this._impactExpKick = Math.min(0.18, this._impactExpKick + strength * 0.14);
-  }
-
   setFeature(name, on) {
     this.features[name] = on;
     if (name === 'bloom') {
@@ -340,22 +333,20 @@ export class PostFXPipeline {
     if (this.features.motionBlur && isRacing) {
       const speedNorm = Math.max(0, Math.min(1.2, (speedKmh - 95) / 235));
       const strength = speedNorm * 0.048 + (boosting ? 0.036 : 0.0);
-      const chroma = Math.max(0, (speedKmh - 190) / 160) * 0.0085 + (boosting ? 0.009 : 0.0) + this._impactChroma;
+      const chroma = Math.max(0, (speedKmh - 190) / 160) * 0.0085 + (boosting ? 0.009 : 0.0);
       this.motionBlurPass.uniforms.uStrength.value +=
         (strength - this.motionBlurPass.uniforms.uStrength.value) * 0.14;
       this.motionBlurPass.uniforms.uChroma.value +=
-        (chroma - this.motionBlurPass.uniforms.uChroma.value) * 0.25;
+        (chroma - this.motionBlurPass.uniforms.uChroma.value) * 0.14;
     } else {
       this.motionBlurPass.uniforms.uStrength.value *= 0.85;
-      this.motionBlurPass.uniforms.uChroma.value = this.motionBlurPass.uniforms.uChroma.value * 0.8 + this._impactChroma * 0.25;
+      this.motionBlurPass.uniforms.uChroma.value *= 0.85;
     }
-    this._impactChroma *= 0.84;
-    this._impactExpKick *= 0.85;
 
     // 3. Smooth adaptive auto-exposure (adapts gently between dark night/tunnel & bright sunlit scenes)
     if (this.gradePass) {
-      const targetExp = this._photoExposure * (isRacing ? (speedKmh > 220 ? 1.03 : 1.0) : 1.0) + this._impactExpKick;
-      this._adaptedExposure += (targetExp - this._adaptedExposure) * 0.08;
+      const targetExp = this._photoExposure * (isRacing ? (speedKmh > 220 ? 1.03 : 1.0) : 1.0);
+      this._adaptedExposure += (targetExp - this._adaptedExposure) * 0.06;
       this.gradePass.uniforms.uExposureTrim.value = this._adaptedExposure;
     }
   }

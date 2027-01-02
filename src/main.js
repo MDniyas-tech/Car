@@ -19,7 +19,7 @@ import { EnergyFXSystem } from './vfx/energyFX.js';
 import { AtmosphereSystem } from './vfx/atmosphere.js';
 import { EngineAudio } from './audio/engineAudio.js';
 import { CameraRig } from './engine/cameraRig.js';
-import { CollisionSystem, IMPACT_TYPES, MATERIAL_DEBRIS } from './physics/collisionSystem.js';
+import { CollisionSystem } from './physics/collisionSystem.js';
 import { RaceHUD } from './ui/hud.js';
 
 class ApexGTGame {
@@ -52,7 +52,6 @@ class ApexGTGame {
     this.frameTimes = [];
     this.slowMoTimer = 0;
     this.photoMode = false;
-    this.cinematicHits = true;
 
     // URL query flags: ?shot=1..6 (frozen camera bookmark), ?perf=1 (perf overlay), ?bot=1 (bot driver), ?circuit=desert
     const params = new URLSearchParams(window.location.search);
@@ -156,24 +155,6 @@ class ApexGTGame {
     this.scene.add(playerModel.root);
     this.player = new Vehicle('player', 'APEX DRIVER', playerModel, true);
     this.player.colorHex = this.selectedPaint.hex;
-    this.player.onWallImpact = (strength, nx, nz, type = 'wall', zone = 'left') => {
-      this._handleImpact({
-        type,
-        severity: strength >= 0.78 ? 'critical' : strength >= 0.5 ? 'heavy' : strength >= 0.24 ? 'medium' : 'light',
-        strength,
-        x: this.player.x - nx * 0.95,
-        y: this.player.y,
-        z: this.player.z - nz * 0.95,
-        nx,
-        nz,
-        isPlayerInvolved: true,
-        hitZone: zone,
-        paintHex: this.player.colorHex,
-        debrisPalette: MATERIAL_DEBRIS[type] || MATERIAL_DEBRIS.wall,
-        skipVFX: true, // already emitted right at contact point inside vehicle.js
-        skipAudio: true,
-      });
-    };
 
     // 5 AI GT3 Rivals
     const aiCars = AI_ROSTER.map((spec, idx) => {
@@ -255,9 +236,6 @@ class ApexGTGame {
           this.energyFX?.setEnabled(on);
         } else if (feature === 'cityLife') {
           this.metropolis?.setEnabled(on);
-        } else if (feature === 'cinematicHits') {
-          this.cinematicHits = on;
-          this.cameraRig.setCinematicImpacts(on);
         }
         if (this.postFX && ['bloom', 'godRays', 'motionBlur', 'reflections'].includes(feature)) {
           this.postFX.setFeature(feature, on);
@@ -470,68 +448,10 @@ class ApexGTGame {
   }
 
   _handleImpact(ev) {
-    if (!ev) return;
+    // Keep core collision physics & subtle audio; hit damage visuals removed per user request.
+    if (!ev || !ev.isPlayerInvolved || ev.skipAudio) return;
     const s = clamp(ev.strength ?? 0.5, 0.1, 1.0);
-    if (!ev.skipVFX) {
-      this.vfx.emitImpactBurst(ev.x, ev.y, ev.z, ev.nx, ev.nz, s, ev.paintHex ?? 0xc9181c, ev.debrisPalette, ev.type);
-    }
-    if (!ev.isPlayerInvolved) return;
-
-    if (!ev.skipAudio) {
-      this.audio.playImpact(Math.max(0.24, s), ev.type);
-    }
-    this.playerHealth = Math.max(10, this.playerHealth - s * (ev.type === IMPACT_TYPES.BUILDING ? 12.5 : ev.type === IMPACT_TYPES.VEHICLE ? 10.5 : 8.0));
-
-    if (!this.cinematicHits) {
-      this.cameraRig.addShake(Math.min(0.16, s * 0.14));
-      return;
-    }
-
-    const pfx = Math.sin(this.player.yaw), pfz = Math.cos(this.player.yaw);
-    const prx = -Math.cos(this.player.yaw), prz = Math.sin(this.player.yaw);
-    this.cameraRig.addShake(Math.min(0.38, s * 0.34));
-    this.cameraRig.addDirectionalImpulse(ev.nx, ev.nz, s);
-    this.cameraRig.addFovKick(s * 5.4);
-    this.postFX?.addImpactPulse(s * 0.85);
-    this.hud.triggerImpactFlash(s, -(ev.nx * prx + ev.nz * prz), -(ev.nx * pfx + ev.nz * pfz));
-    navigator.vibrate?.(s > 0.6 ? [38, 18, 72] : [20]);
-
-    if (ev.severity === 'heavy' || ev.severity === 'critical') {
-      this._hitstopTimer = Math.min(0.044, 0.018 + s * 0.024);
-    }
-    if (ev.severity === 'critical') {
-      this.slowMoTimer = Math.max(this.slowMoTimer, 0.18);
-    }
-  }
-
-  /**
-   * Deterministic test hook for verifying all 5 collision categories:
-   * 'vehicle' | 'building' | 'street_object' | 'wall' | 'environment'
-   */
-  testCollision(type = 'vehicle', strength = 0.78) {
-    const p = this.player;
-    if (!p) return null;
-    const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
-    const nx = -fx, nz = -fz;
-    const zone = 'front';
-    p.applyZoneDamage(zone, strength * 0.45);
-    p.applyImpactJolt(strength, nx, nz);
-    const ev = {
-      type,
-      severity: strength >= 0.78 ? 'critical' : strength >= 0.5 ? 'heavy' : strength >= 0.24 ? 'medium' : 'light',
-      strength,
-      x: p.x + fx * 1.9,
-      y: p.y,
-      z: p.z + fz * 1.9,
-      nx,
-      nz,
-      isPlayerInvolved: true,
-      hitZone: zone,
-      paintHex: p.colorHex,
-      debrisPalette: MATERIAL_DEBRIS[type] || MATERIAL_DEBRIS.vehicle,
-    };
-    this._handleImpact(ev);
-    return ev;
+    this.audio.playImpact(Math.max(0.24, s), ev.type);
   }
 
   _resolveCarCollisions() {

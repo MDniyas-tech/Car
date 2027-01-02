@@ -257,7 +257,6 @@ export class RaceHUD {
               <button class="fx-chip active" data-p-fx="bloom">Neon Bloom</button>
               <button class="fx-chip active" data-p-fx="godRays">God Rays</button>
               <button class="fx-chip active" data-p-fx="motionBlur">Motion Blur</button>
-              <button class="fx-chip active" data-p-fx="cinematicHits">Cinematic Hits</button>
               <button class="fx-chip active" data-p-fx="energyFX">Energy FX</button>
               <button class="fx-chip active" data-p-fx="cityLife">Living City</button>
             </div>
@@ -379,8 +378,6 @@ export class RaceHUD {
     this.elPerfOverlay = q('perf-overlay');
     this.elPhotoPanel = q('photo-panel');
     this.elRainGlass = document.getElementById('rain-glass');
-    this.elImpactOverlay = document.getElementById('impact-overlay');
-    this.impactFlash = 0;
     this.elSpeedLines = document.getElementById('speed-lines');
 
     this.rpmSegs = Array.from(this.root.querySelectorAll('.rpm-seg'));
@@ -622,18 +619,6 @@ export class RaceHUD {
     if (this.elRainGlass) this.elRainGlass.style.opacity = String(Math.max(0, Math.min(0.85, opacity)));
   }
 
-  triggerImpactFlash(strength = 0.7, sideX = 0, frontY = 0) {
-    this.impactFlash = Math.min(1.0, Math.max(this.impactFlash, 0.32 + strength * 0.68));
-    if (this.elImpactOverlay) {
-      // Shift vignette epicenter toward the direction of the collision
-      const hx = Math.round(50 + sideX * 42);
-      const hy = Math.round(50 - frontY * 32);
-      this.elImpactOverlay.style.setProperty('--hit-x', `${hx}%`);
-      this.elImpactOverlay.style.setProperty('--hit-y', `${hy}%`);
-      this.elImpactOverlay.style.opacity = String(this.impactFlash);
-    }
-  }
-
   setRearActive(on) {
     const b = this.root.querySelector('#btn-rear');
     if (b) b.classList.toggle('active', !!on);
@@ -674,14 +659,6 @@ export class RaceHUD {
     if (this.toastTimer > 0) {
       this.toastTimer -= dt;
       if (this.toastTimer <= 0) this.elToast.classList.remove('visible');
-    }
-    if (this.elImpactOverlay) {
-      if (this.impactFlash > 0.005) {
-        this.impactFlash = Math.max(0, this.impactFlash - dt * 2.4);
-      }
-      const hp = extra?.health ?? 100;
-      const lowHpPulse = hp < 35 ? (0.14 + Math.sin(performance.now() * 0.008) * 0.08) * ((35 - hp) / 25) : 0;
-      this.elImpactOverlay.style.opacity = String(Math.min(1, Math.max(this.impactFlash, lowHpPulse)));
     }
 
     if (extra) {

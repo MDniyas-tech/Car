@@ -73,29 +73,6 @@ body {
   to { background-position: -36px 90px, -18px 120px, 12px 140px, -8px 95px; }
 }
 
-/* Directional cinematic impact vignette & edge fracture flash */
-#impact-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 4;
-  pointer-events: none;
-  opacity: 0;
-  background:
-    radial-gradient(
-      ellipse at var(--hit-x, 50%) var(--hit-y, 50%),
-      rgba(255, 110, 48, 0.0) 24%,
-      rgba(239, 68, 68, 0.42) 72%,
-      rgba(127, 29, 29, 0.88) 100%
-    ),
-    repeating-conic-gradient(
-      from 18deg at var(--hit-x, 50%) var(--hit-y, 50%),
-      rgba(255, 255, 255, 0.0) 0deg 28deg,
-      rgba(255, 220, 190, 0.08) 28.4deg 29deg,
-      rgba(255, 255, 255, 0.0) 29.4deg 64deg
-    );
-  box-shadow: inset 0 0 110px rgba(255, 48, 24, 0.76);
-}
-
 /* Photo Mode Control Panel */
 .photo-panel {
   position: fixed;

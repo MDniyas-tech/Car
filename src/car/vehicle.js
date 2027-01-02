@@ -20,7 +20,6 @@ export class Vehicle {
     this.forwardSpeed = 0; // m/s
     this.lateralSpeed = 0; // m/s
     this.speedKmh = 0;
-    this.damageZones = { front: 0, rear: 0, left: 0, right: 0 };
 
     this.gear = 1;
     this.rpmNorm = 0.14;
@@ -72,20 +71,11 @@ export class Vehicle {
     this.colorHex = 0xff4a2e;
     this.skidCooldown = 0;
     this.smokeCooldown = 0;
-    this.damage = 0;
-    this.damageZones = { front: 0, rear: 0, left: 0, right: 0 };
-    this.hitFlickerTimer = 0;
-    this.engineSmokeCooldown = 0;
     this.onWallImpact = null;
   }
 
-  applyZoneDamage(zone = 'front', amount = 0.1) {
-    const a = clamp(amount, 0, 1);
-    if (this.damageZones[zone] !== undefined) {
-      this.damageZones[zone] = Math.min(1.0, this.damageZones[zone] + a);
-    }
-    this.damage = Math.min(1.0, this.damage + a * 0.65);
-    this.hitFlickerTimer = Math.max(this.hitFlickerTimer, 0.22 + a * 0.65);
+  applyZoneDamage() {
+    // Cosmetic hit damage effects removed per user request.
   }
 
   reset(pose) {
@@ -99,7 +89,6 @@ export class Vehicle {
     this.forwardSpeed = 0;
     this.lateralSpeed = 0;
     this.speedKmh = 0;
-    this.damageZones = { front: 0, rear: 0, left: 0, right: 0 };
     this.gear = 1;
     this.rpmNorm = 0.14;
     this.shiftCutTimer = 0;
@@ -333,20 +322,9 @@ export class Vehicle {
         const impactStrength = clamp(vn / 18, 0.15, 1.0);
         this.applyImpactJolt(impactStrength, -afterSample.right.x * sign, -afterSample.right.z * sign);
         if (vn > 2.2) {
-          const hitNx = -afterSample.right.x * sign;
-          const hitNz = -afterSample.right.z * sign;
-          const hitZone = sign > 0 ? 'left' : 'right';
-          this.applyZoneDamage(hitZone, impactStrength * 0.2);
           const wallType = track?.isMud ? 'environment' : 'wall';
-          if (vfx) {
-            const wx = this.x + afterSample.right.x * sign * 0.9;
-            const wz = this.z + afterSample.right.z * sign * 0.9;
-            const pal = wallType === 'environment' ? [0x785a3c, 0x9a6b43, 0xb58a5e] : [0x64748b, 0x94a3b8, 0xcbd5e1];
-            vfx.emitImpactBurst(wx, afterSample.groundY, wz, hitNx, hitNz, impactStrength, this.colorHex, pal, wallType);
-          }
-          if (this.isPlayer) {
-            if (audio) audio.playImpact(impactStrength, wallType);
-            if (this.onWallImpact) this.onWallImpact(impactStrength, hitNx, hitNz, wallType, hitZone);
+          if (this.isPlayer && audio) {
+            audio.playImpact(impactStrength, wallType);
           }
         }
       }
@@ -557,23 +535,6 @@ export class Vehicle {
     this.totalProgress = Math.max(-0.1, this.lap - 1 + this.progressNorm);
 
     // Sync 3D model transform & slope alignment
-    if (this.hitFlickerTimer > 0) this.hitFlickerTimer = Math.max(0, this.hitFlickerTimer - dt);
-
-    // Persistent damaged radiator steam / charred engine smoke curling off the hood!
-    if (vfx && this.damage > 0.38) {
-      this.engineSmokeCooldown -= dt;
-      if (this.engineSmokeCooldown <= 0) {
-        this.engineSmokeCooldown = this.damage > 0.7 ? 0.085 : 0.14;
-        const hx = this.x + nfx * 1.45;
-        const hz = this.z + nfz * 1.45;
-        const col = this.damage > 0.7 ? (Math.random() > 0.35 ? 0x3a3f47 : 0x8b929d) : 0xdbe2ea;
-        vfx.emitSmoke(hx, this.y + 0.68, hz, col, 0.45 + this.damage * 0.55, 0.24 + this.damage * 0.22, 0.95, this.vx * 0.18, this.vz * 0.18);
-        if (this.damage > 0.75 && Math.random() < 0.35) {
-          vfx.emitSparks(hx, this.y + 0.55, hz, 3, -nfx * 0.5, -nfz * 0.5);
-        }
-      }
-    }
-
     this.syncTransform(afterSample.tangent);
     this.model.updateVisuals(dt, this);
     return afterSample;

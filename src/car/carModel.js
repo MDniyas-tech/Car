@@ -290,18 +290,6 @@ export function createCarModel(options = {}) {
     bodyTilt.add(skirtCrease);
   });
 
-  // Cosmetic door scuff / scratch overlay planes (fade in with left/right zone damage!)
-  const scuffMatL = new THREE.MeshBasicMaterial({ color: 0x0b0f16, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
-  const scuffMatR = new THREE.MeshBasicMaterial({ color: 0x0b0f16, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
-  const scuffL = new THREE.Mesh(new THREE.PlaneGeometry(1.38, 0.34), scuffMatL);
-  scuffL.position.set(0.92, 0.50, 0.08);
-  scuffL.rotation.y = Math.PI / 2;
-  bodyTilt.add(scuffL);
-  const scuffR = new THREE.Mesh(new THREE.PlaneGeometry(1.38, 0.34), scuffMatR);
-  scuffR.position.set(-0.92, 0.50, 0.08);
-  scuffR.rotation.y = -Math.PI / 2;
-  bodyTilt.add(scuffR);
-
   // === SCULPTED CHISELED FENDER HAUNCHES WITH TRUE WHEEL-ARCH CUTOUTS (Zero clipping!) ===
   const makeHardFender = (x, z, len, h, w, archCenterY, archRadius) => {
     const fShape = new THREE.Shape();
@@ -892,48 +880,6 @@ export function createCarModel(options = {}) {
     const targetWing = state.braking > 0.35 ? 0.40 : state.boosting ? -0.16 : 0.08;
     wingPivot.rotation.x += (targetWing - wingPivot.rotation.x) * Math.min(1, dt * 10);
 
-    // Per-zone cosmetic deformation & battle damage (decoupled from core vehicle physics!)
-    const dmg = state.damage || 0;
-    const dz = state.damageZones || { front: dmg, rear: dmg, left: dmg, right: dmg };
-    const fDmg = dz.front || 0;
-    const rDmg = dz.rear || 0;
-    const lDmg = dz.left || 0;
-    const rtDmg = dz.right || 0;
-
-    // Front bumper / splitter crumple & hood buckle
-    splitter.position.z = 2.26 - fDmg * 0.14;
-    splitter.position.y = 0.15 - fDmg * 0.04;
-    splitter.rotation.z = fDmg * 0.085;
-    hoodVent.position.y = 0.68 + fDmg * 0.055;
-    hoodVent.rotation.x = 0.14 - fDmg * 0.14;
-
-    // Rear bumper / diffuser sag & asymmetric active wing warp
-    diffuser.position.z = -2.29 + rDmg * 0.11;
-    diffuser.position.y = 0.22 - rDmg * 0.04;
-    diffuser.rotation.z = -rDmg * 0.07;
-
-    // Door / side-skirt paint scuff decals
-    scuffMatL.opacity = Math.min(0.68, lDmg * 0.72);
-    scuffMatR.opacity = Math.min(0.68, rtDmg * 0.72);
-
-    // Progressive clearcoat dulling across damage states (Pristine -> Scuffed -> Dented -> Wrecked)
-    const targetCcRough = 0.095 + dmg * 0.34;
-    paintMat.clearcoatRoughness += (targetCcRough - paintMat.clearcoatRoughness) * Math.min(1, dt * 6);
-    const bentWingZ = rDmg > 0.35 || dmg > 0.48 ? Math.max(rDmg, dmg - 0.3) * 0.14 : 0;
-    wingPivot.rotation.z += (bentWingZ - wingPivot.rotation.z) * Math.min(1, dt * 8);
-
-    // Broken / flickering headlight & taillight states on heavy hits
-    const flicker = (state.hitFlickerTimer || 0) > 0;
-    if (flicker) {
-      const fOn = Math.sin(performance.now() * 0.09) > 0.1;
-      headlightMat.emissiveIntensity = fOn ? 0.3 : 4.2;
-    } else if (fDmg > 0.55 || dmg > 0.62) {
-      const sporadic = Math.sin(performance.now() * 0.037) > -0.78;
-      headlightMat.emissiveIntensity = sporadic ? (isNightRef ? 2.6 : 0.85) : 0.18;
-    } else {
-      headlightMat.emissiveIntensity = isNightRef ? 3.8 : 1.05;
-    }
-
     // Secondary motion: roof telemetry whip sways back with speed & leans with cornering roll
     const speedBend = Math.min(0.62, Math.abs(v) * 0.0075);
     antennaPivot.rotation.x += (-speedBend - (state.pitch || 0) * 4.0 - antennaPivot.rotation.x) * Math.min(1, dt * 12);
@@ -950,8 +896,7 @@ export function createCarModel(options = {}) {
     });
 
     const isBraking = state.braking > 0.12;
-    const tailBroken = rDmg > 0.72 && Math.sin(performance.now() * 0.043) < -0.6;
-    taillightMat.emissiveIntensity = tailBroken ? 0.25 : isBraking ? 5.6 : 1.45;
+    taillightMat.emissiveIntensity = isBraking ? 5.6 : 1.45;
     brakeDiscMat.emissiveIntensity = (state.brakeHeat || 0) * 3.4;
 
     const flameOn = state.flameTimer > 0 || state.boosting;
