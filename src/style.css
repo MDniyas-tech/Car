@@ -674,6 +674,163 @@ body {
   .pos-corner .pc-tot { font-size: 0.78rem; }
 }
 
+/* Always-visible Right-Side Nitro / Boost Gauge with Flame-Bolt Icon */
+.nitro-meter {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right, 16px));
+  top: 50%;
+  transform: translateY(-50%);
+  width: 48px;
+  padding: 10px 8px;
+  border-radius: 999px;
+  background: rgba(8, 13, 22, 0.68);
+  border: 1.5px solid rgba(56, 189, 248, 0.38);
+  backdrop-filter: blur(8px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  pointer-events: none;
+  z-index: 9;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.nitro-meter.boosting {
+  border-color: #38e8ff;
+  box-shadow:
+    0 0 24px rgba(0, 212, 255, 0.68),
+    inset 0 0 14px rgba(0, 212, 255, 0.32);
+}
+
+.nitro-meter.low {
+  border-color: rgba(251, 146, 60, 0.65);
+}
+
+.nm-icon-wrap {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(14, 165, 233, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #38e8ff;
+  box-shadow: 0 0 10px rgba(0, 212, 255, 0.32);
+}
+
+.nitro-meter.boosting .nm-icon-wrap {
+  color: #f0feff;
+  background: rgba(0, 212, 255, 0.48);
+  box-shadow: 0 0 16px rgba(0, 229, 255, 0.9);
+  animation: nmPulse 0.36s ease-in-out infinite alternate;
+}
+
+.nitro-meter.low .nm-icon-wrap {
+  color: #fb923c;
+  background: rgba(249, 115, 22, 0.2);
+  box-shadow: none;
+}
+
+.nm-icon {
+  width: 17px;
+  height: 17px;
+  display: block;
+}
+
+.nm-track {
+  position: relative;
+  width: 12px;
+  height: 146px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.75);
+}
+
+.nm-fill {
+  --fuel: 1;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 100%;
+  transform-origin: bottom center;
+  transform: scaleY(var(--fuel));
+  border-radius: 999px;
+  background: linear-gradient(0deg, #1d4ed8 0%, #0ea5e9 45%, #00e5ff 82%, #e0fcff 100%);
+  box-shadow: 0 0 14px rgba(0, 212, 255, 0.72);
+  transition: transform 0.05s linear;
+}
+
+.nitro-meter.boosting .nm-fill {
+  background: linear-gradient(0deg, #3b82f6 0%, #00e5ff 55%, #ffffff 100%);
+  box-shadow: 0 0 18px rgba(0, 229, 255, 0.95);
+}
+
+.nitro-meter.low .nm-fill {
+  background: linear-gradient(0deg, #dc2626 0%, #f97316 100%);
+  box-shadow: 0 0 10px rgba(249, 115, 22, 0.6);
+}
+
+.nm-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+  gap: 2px;
+  font-family: var(--font-display);
+}
+
+.nm-lbl {
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: rgba(186, 230, 253, 0.85);
+}
+
+.nm-pct {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #f8fafc;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes nmPulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.16); }
+}
+
+/* On landscape phones, dock compact horizontal Nitro meter neatly between P# badge and right buttons */
+@media (max-width: 900px), (max-height: 560px) {
+  .nitro-meter {
+    top: max(92px, calc(env(safe-area-inset-top, 8px) + 84px));
+    right: max(10px, env(safe-area-inset-right, 10px));
+    transform: none;
+    width: 146px;
+    padding: 5px 10px;
+    flex-direction: row;
+    gap: 8px;
+  }
+  .nm-icon-wrap { width: 22px; height: 22px; flex-shrink: 0; }
+  .nm-icon { width: 14px; height: 14px; }
+  .nm-track { flex: 1; width: auto; height: 9px; }
+  .nm-fill {
+    transform-origin: left center;
+    transform: scaleX(var(--fuel));
+    background: linear-gradient(90deg, #1d4ed8 0%, #0ea5e9 45%, #00e5ff 82%, #e0fcff 100%);
+  }
+  .nitro-meter.boosting .nm-fill {
+    background: linear-gradient(90deg, #3b82f6 0%, #00e5ff 55%, #ffffff 100%);
+  }
+  .nitro-meter.low .nm-fill {
+    background: linear-gradient(90deg, #dc2626 0%, #f97316 100%);
+  }
+  .nm-meta { flex-direction: row; gap: 3px; min-width: 28px; justify-content: flex-end; }
+  .nm-lbl { display: none; }
+  .nm-pct { font-size: 0.72rem; }
+}
+
 .race-hud.clean-view .quick-actions {
   opacity: 0.48;
   gap: 6px;

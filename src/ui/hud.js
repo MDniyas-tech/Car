@@ -236,6 +236,23 @@ export class RaceHUD {
           <span class="pc-p">P</span><span class="pc-num" id="pc-num">7</span><span class="pc-tot" id="pc-tot">/ 12</span>
         </div>
 
+        <!-- Always-visible Right-Side Nitro / Boost Meter with Flame-Bolt Icon -->
+        <div class="nitro-meter" id="nitro-meter" aria-label="Nitro Boost Gauge">
+          <div class="nm-icon-wrap">
+            <svg class="nm-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M13.2 2.2c.3 2.5-.6 4.7-2.2 6.3-.8.8-1.5 1.8-1.7 3-.1-.7-.5-1.4-1.1-1.9C6.8 11.4 6 13.4 6 15.4 6 19 8.7 21.8 12.1 21.8c3.6 0 6.4-2.8 6.4-6.6 0-3.3-1.8-5.9-3.6-8.4-.7-1-1.3-2.5-1.7-4.6z" fill="currentColor" opacity="0.28"/>
+              <path d="M13.4 2L7.2 12.4h4.3L10.3 22l6.9-11.2h-4.4L13.4 2z" fill="currentColor"/>
+            </svg>
+          </div>
+          <div class="nm-track">
+            <div class="nm-fill" id="nm-fill"></div>
+          </div>
+          <div class="nm-meta">
+            <span class="nm-lbl">NOS</span>
+            <span class="nm-pct" id="nm-pct">100</span>
+          </div>
+        </div>
+
         <div class="banner-toast" id="banner-toast">GO!</div>
         <div class="wrong-way" id="wrong-way">&#9888; WRONG WAY</div>
         <div class="slipstream-tag" id="slipstream-tag">SLIPSTREAM</div>
@@ -489,6 +506,9 @@ export class RaceHUD {
     this.elPosTotal = q('hud-pos-total');
     this.elPcNum = q('pc-num');
     this.elPcTot = q('pc-tot');
+    this.elNitroMeter = q('nitro-meter');
+    this.elNmFill = q('nm-fill');
+    this.elNmPct = q('nm-pct');
     this.elLap = q('hud-lap');
     this.elLapsTotal = q('hud-laps-total');
     this.elTime = q('hud-time');
@@ -1159,7 +1179,15 @@ export class RaceHUD {
 
     this.elSpeed.textContent = String(Math.round(player.speedKmh));
     this.elGear.textContent = player.gear === 0 ? 'R' : String(player.gear);
-    this.elBoost.style.transform = `scaleX(${Math.max(0, Math.min(1, player.boostFuel))})`;
+    const fuel = Math.max(0, Math.min(1, player.boostFuel));
+    this.elBoost.style.transform = `scaleX(${fuel})`;
+    if (this.elNitroMeter && this.elNmFill) {
+      const pct = Math.round(fuel * 100);
+      this.elNmFill.style.setProperty('--fuel', String(fuel));
+      if (this.elNmPct) this.elNmPct.textContent = String(pct);
+      this.elNitroMeter.classList.toggle('boosting', !!player.boosting);
+      this.elNitroMeter.classList.toggle('low', fuel < 0.18 && !player.boosting);
+    }
     this.elThr.style.width = `${Math.round(player.throttle * 100)}%`;
     this.elBrk.style.width = `${Math.round(player.braking * 100)}%`;
 
