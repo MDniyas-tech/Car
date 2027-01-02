@@ -101,13 +101,21 @@ const MotionBlurShader = {
       vec2 toEdge = vUv - uCenter;
       float r = length(toEdge);
 
+      // Early exit when stopped/cruising so postFX costs almost zero GPU!
+      if (uStrength < 0.002 && uChroma < 0.0004) {
+        vec3 base = texture2D(tDiffuse, vUv).rgb;
+        float vig = 1.0 - smoothstep(0.45, 1.15, r) * uVignette;
+        gl_FragColor = vec4(base * vig, 1.0);
+        return;
+      }
+
       // Keep center focal point (car & upcoming apex) razor-sharp!
       float edgeMask = smoothstep(0.16, 0.78, r);
       vec2 dir = toEdge * uStrength * edgeMask;
 
       vec3 col = vec3(0.0);
       if (uStrength > 0.002) {
-        const int SAMPLES = 10;
+        const int SAMPLES = 7;
         for (int i = 0; i < SAMPLES; i++) {
           float t = (float(i) / float(SAMPLES - 1)) - 0.15;
           vec2 uvS = clamp(vUv - dir * t, vec2(0.001), vec2(0.999));

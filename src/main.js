@@ -101,7 +101,7 @@ class ApexGTGame {
       /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
       (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
       window.innerWidth <= 900;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.15 : 1.5));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.0 : 1.25));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
     // PCFShadowMap respects shadow.radius for true soft feathered penumbra edges!
@@ -597,6 +597,28 @@ class ApexGTGame {
       }
       this.fpsAccum = 0;
       this.fpsFrames = 0;
+
+      // Sustained lag safety guard: gracefully step down DPR / heavy screen passes on low-end GPUs
+      if (this.mode === 'racing') {
+        if (this.currentFps < 30) {
+          this._lowFpsStreak = (this._lowFpsStreak || 0) + 1;
+          if (this._lowFpsStreak >= 3) {
+            this._lowFpsStreak = 0;
+            this._autoScaleTier = (this._autoScaleTier || 0) + 1;
+            if (this._autoScaleTier === 1) {
+              this.renderer.setPixelRatio(0.85);
+              this.renderer.setSize(window.innerWidth, window.innerHeight);
+              this.postFX?.resize(window.innerWidth, window.innerHeight);
+              this.postFX?.setFeature('godRays', false);
+            } else if (this._autoScaleTier === 2) {
+              this.postFX?.setFeature('motionBlur', false);
+              this.track?.setReflectionsEnabled(false);
+            }
+          }
+        } else {
+          this._lowFpsStreak = 0;
+        }
+      }
     }
   }
 

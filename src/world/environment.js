@@ -210,8 +210,8 @@ export class SkyEnvironment {
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.radius = this.isMobile ? 3.2 : 4.2;
-    this.sunLight.shadow.blurSamples = this.isMobile ? 6 : 8;
+    this.sunLight.shadow.radius = this.isMobile ? 2.8 : 3.5;
+    this.sunLight.shadow.blurSamples = this.isMobile ? 4 : 5;
     this.sunLight.shadow.bias = -0.00028;
     this.sunLight.shadow.normalBias = 0.028;
     scene.add(this.sunLight);

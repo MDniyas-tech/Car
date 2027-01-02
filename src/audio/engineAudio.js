@@ -113,7 +113,7 @@ export class EngineAudio {
       curve[i] = Math.tanh(x * 2.8) * 0.85 + Math.tanh(x * 6.0) * 0.15;
     }
     shaper.curve = curve;
-    shaper.oversample = '2x';
+    shaper.oversample = 'none';
 
     // Mid-body exhaust resonance peak (gives meaty supercar chest punch!)
     this.engineBodyEQ = this.ctx.createBiquadFilter();

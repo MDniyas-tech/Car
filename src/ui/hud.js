@@ -236,20 +236,23 @@ export class RaceHUD {
           <span class="pc-p">P</span><span class="pc-num" id="pc-num">7</span><span class="pc-tot" id="pc-tot">/ 12</span>
         </div>
 
-        <!-- Always-visible Right-Side Nitro / Boost Meter with Flame-Bolt Icon -->
-        <div class="nitro-meter" id="nitro-meter" aria-label="Nitro Boost Gauge">
-          <div class="nm-icon-wrap">
-            <svg class="nm-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M13.2 2.2c.3 2.5-.6 4.7-2.2 6.3-.8.8-1.5 1.8-1.7 3-.1-.7-.5-1.4-1.1-1.9C6.8 11.4 6 13.4 6 15.4 6 19 8.7 21.8 12.1 21.8c3.6 0 6.4-2.8 6.4-6.6 0-3.3-1.8-5.9-3.6-8.4-.7-1-1.3-2.5-1.7-4.6z" fill="currentColor" opacity="0.28"/>
-              <path d="M13.4 2L7.2 12.4h4.3L10.3 22l6.9-11.2h-4.4L13.4 2z" fill="currentColor"/>
-            </svg>
+        <!-- Always-visible Right-Side Nitrous Oxide (N2O) Bottle Gauge -->
+        <div class="nitro-meter nitro-bottle" id="nitro-meter" aria-label="Nitrous Bottle Gauge">
+          <div class="nb-valve">
+            <span class="nb-knob"></span>
+            <span class="nb-neck"></span>
+            <span class="nb-gauge"></span>
           </div>
-          <div class="nm-track">
-            <div class="nm-fill" id="nm-fill"></div>
+          <div class="nb-tank">
+            <div class="nm-track nb-window">
+              <div class="nm-fill nb-liquid" id="nm-fill"></div>
+              <div class="nb-ticks" aria-hidden="true"></div>
+            </div>
+            <div class="nb-label">N<sub>2</sub>O</div>
+            <div class="nb-shine" aria-hidden="true"></div>
           </div>
-          <div class="nm-meta">
-            <span class="nm-lbl">NOS</span>
-            <span class="nm-pct" id="nm-pct">100</span>
+          <div class="nm-meta nb-meta">
+            <span class="nm-pct" id="nm-pct">100</span><span class="nb-unit">%</span>
           </div>
         </div>
 

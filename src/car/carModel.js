@@ -21,6 +21,154 @@ let sharedPlateTex = null;
 let sharedTireTex = null;
 let sharedTireRough = null;
 let sharedShadowTex = null;
+let sharedNitroOuterGeo = null;
+let sharedNitroCoreGeo = null;
+let sharedNitroOuterMat = null;
+let sharedNitroCoreMat = null;
+let sharedNitroUniformTime = { value: 0 };
+let sharedNitroUniformIgnite = { value: 0 };
+
+function ensureSharedNitroAssets() {
+  if (sharedNitroOuterGeo) return;
+
+  const makePlumeGeo = (pts, radialSegs = 16) => {
+    const profile = pts.map(([r, len]) => new THREE.Vector2(r, len));
+    const g = new THREE.LatheGeometry(profile, radialSegs);
+    g.rotateX(-Math.PI / 2);
+    return g;
+  };
+
+  sharedNitroOuterGeo = makePlumeGeo([
+    [0.068, 0.0],
+    [0.108, 0.16],
+    [0.132, 0.42],
+    [0.118, 0.88],
+    [0.082, 1.48],
+    [0.042, 2.02],
+    [0.006, 2.48],
+  ], 16);
+
+  sharedNitroCoreGeo = makePlumeGeo([
+    [0.048, 0.0],
+    [0.07, 0.16],
+    [0.07, 0.44],
+    [0.048, 0.96],
+    [0.022, 1.48],
+    [0.003, 1.85],
+  ], 12);
+
+  const nitroVert = /* glsl */ `
+    uniform float uTime;
+    uniform float uIgnite;
+    varying vec2 vUv;
+    varying vec3 vNrm;
+    varying vec3 vView;
+    void main() {
+      vUv = uv;
+      vec3 pos = position;
+      float tail = clamp(uv.y, 0.0, 1.0);
+      float flutter = sin(tail * 16.0 - uTime * 32.0 + uv.x * 6.2831) * 0.022 * tail * (1.0 + uIgnite * 0.35);
+      pos.x *= (1.0 + flutter * 3.8);
+      pos.y *= (1.0 + flutter * 3.8);
+      vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+      vNrm = normalize(normalMatrix * normal);
+      vView = normalize(-mv.xyz);
+      gl_Position = projectionMatrix * mv;
+    }
+  `;
+
+  // Lightweight 2-tap noise + baked Mach shock diamonds + soft Fresnel (zero DoubleSide overdraw!)
+  const nitroFrag = /* glsl */ `
+    uniform float uTime;
+    uniform float uIgnite;
+    uniform float uIsCore;
+    uniform float uAlpha;
+    varying vec2 vUv;
+    varying vec3 vNrm;
+    varying vec3 vView;
+
+    float hash(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+    }
+    float vnoise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(
+        mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+        mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+        f.y
+      );
+    }
+
+    void main() {
+      float t = clamp(vUv.y, 0.0, 1.0);
+      float ndv = max(0.0, dot(normalize(vNrm), normalize(vView)));
+      float fresnel = pow(ndv, mix(1.0, 1.45, uIsCore));
+
+      float n1 = vnoise(vec2(vUv.x * 7.0, t * 4.5 - uTime * 9.0));
+      float n2 = vnoise(vec2(vUv.x * 11.0 + 1.7, t * 7.5 - uTime * 14.0));
+      float streak = n1 * 0.62 + n2 * 0.38;
+
+      float tipFade = 1.0 - smoothstep(mix(0.32, 0.25, uIsCore), 0.98, t + (streak - 0.5) * 0.32);
+      float mouthFade = smoothstep(0.0, 0.06, t);
+
+      float machWave = 0.5 + 0.5 * cos(t * 21.0 - uTime * 20.0);
+      float mach = pow(machWave, 3.0) * (1.0 - smoothstep(0.08, 0.78, t)) * smoothstep(0.02, 0.14, t);
+
+      vec3 cWhite = vec3(0.95, 0.99, 1.0);
+      vec3 cCyan = vec3(0.0, 0.86, 1.0);
+      vec3 cCobalt = vec3(0.11, 0.35, 0.98);
+      vec3 cViolet = vec3(0.46, 0.17, 0.94);
+
+      vec3 col;
+      if (uIsCore > 0.5) {
+        col = mix(cWhite, cCyan, smoothstep(0.18, 0.76, t));
+        col = mix(col, cWhite, mach * 0.7);
+      } else {
+        vec3 baseCol = mix(cCyan, cCobalt, smoothstep(0.14, 0.62, t));
+        baseCol = mix(baseCol, cViolet, smoothstep(0.55, 0.96, t));
+        col = mix(baseCol, cCyan, mach * 0.52);
+        col = mix(vec3(0.52, 0.28, 1.0), col, smoothstep(0.0, 0.12, t));
+      }
+
+      float bodyAlpha = mouthFade * tipFade * fresnel;
+      float power = mix(0.95, 1.65, uIsCore) * (0.85 + streak * 0.32 + mach * 0.55) * (1.0 + uIgnite * 0.75);
+      float finalA = clamp(bodyAlpha * uAlpha, 0.0, 1.0);
+      gl_FragColor = vec4(col * power * bodyAlpha * uAlpha, finalA);
+    }
+  `;
+
+  sharedNitroOuterMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: sharedNitroUniformTime,
+      uIgnite: sharedNitroUniformIgnite,
+      uIsCore: { value: 0.0 },
+      uAlpha: { value: 0.88 },
+    },
+    vertexShader: nitroVert,
+    fragmentShader: nitroFrag,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.FrontSide,
+  });
+
+  sharedNitroCoreMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: sharedNitroUniformTime,
+      uIgnite: sharedNitroUniformIgnite,
+      uIsCore: { value: 1.0 },
+      uAlpha: { value: 1.0 },
+    },
+    vertexShader: nitroVert,
+    fragmentShader: nitroFrag,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.FrontSide,
+  });
+}
 
 function ensureSharedTextures() {
   if (!sharedCarbonTex) sharedCarbonTex = createCarbonTexture();
@@ -109,65 +257,104 @@ export function createCarModel(options = {}) {
   });
 
   // === LIQUID-GLASS AUTOMOTIVE CLEAR COAT & HARD-SURFACE MATERIALS ===
-  const paintMat = new THREE.MeshPhysicalMaterial({
-    color: paintHex,
-    metalness,
-    roughness: Math.max(0.19, roughness),
-    clearcoat: 0.92,
-    clearcoatRoughness: 0.095,
-    sheen: 0.38,
-    sheenRoughness: 0.44,
-    sheenColor: new THREE.Color(paintHex).lerp(new THREE.Color(0xffffff), 0.35),
-    reflectivity: 0.88,
-    iridescence: 0.18,
-    iridescenceIOR: 1.48,
-    iridescenceThicknessRange: [140, 440],
-    normalMap: sharedFlakeNormal,
-    normalScale: new THREE.Vector2(0.04, 0.04),
-    clearcoatNormalScale: new THREE.Vector2(0.01, 0.01),
-    envMapIntensity: 0.95,
-  });
+  // Player gets full iridescent/sheen candy-pearl clearcoat; AI uses fast clearcoat paint + Standard trims!
+  const paintMat = isPlayer
+    ? new THREE.MeshPhysicalMaterial({
+        color: paintHex,
+        metalness,
+        roughness: Math.max(0.19, roughness),
+        clearcoat: 0.92,
+        clearcoatRoughness: 0.095,
+        sheen: 0.38,
+        sheenRoughness: 0.44,
+        sheenColor: new THREE.Color(paintHex).lerp(new THREE.Color(0xffffff), 0.35),
+        reflectivity: 0.88,
+        iridescence: 0.18,
+        iridescenceIOR: 1.48,
+        iridescenceThicknessRange: [140, 440],
+        normalMap: sharedFlakeNormal,
+        normalScale: new THREE.Vector2(0.04, 0.04),
+        clearcoatNormalScale: new THREE.Vector2(0.01, 0.01),
+        envMapIntensity: 0.95,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        color: paintHex,
+        metalness,
+        roughness: Math.max(0.2, roughness),
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.12,
+        envMapIntensity: 0.9,
+      });
 
-  const carbonMat = new THREE.MeshPhysicalMaterial({
-    map: sharedCarbonTex,
-    roughnessMap: sharedCarbonRough,
-    color: 0xffffff,
-    metalness: 0.38,
-    roughness: 0.85,
-    clearcoat: 0.95,
-    clearcoatRoughness: 0.08,
-    envMapIntensity: 1.25,
-  });
+  const carbonMat = isPlayer
+    ? new THREE.MeshPhysicalMaterial({
+        map: sharedCarbonTex,
+        roughnessMap: sharedCarbonRough,
+        color: 0xffffff,
+        metalness: 0.38,
+        roughness: 0.85,
+        clearcoat: 0.95,
+        clearcoatRoughness: 0.08,
+        envMapIntensity: 1.25,
+      })
+    : new THREE.MeshStandardMaterial({
+        map: sharedCarbonTex,
+        color: 0xffffff,
+        metalness: 0.42,
+        roughness: 0.45,
+      });
 
-  const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x05080f,
-    metalness: 0.12,
-    roughness: 0.07,
-    transparent: true,
-    opacity: 0.72,
-    clearcoat: 0.9,
-    clearcoatRoughness: 0.05,
-    reflectivity: 0.9,
-    envMapIntensity: 1.15,
-  });
+  const glassMat = isPlayer
+    ? new THREE.MeshPhysicalMaterial({
+        color: 0x05080f,
+        metalness: 0.12,
+        roughness: 0.07,
+        transparent: true,
+        opacity: 0.72,
+        clearcoat: 0.9,
+        clearcoatRoughness: 0.05,
+        reflectivity: 0.9,
+        envMapIntensity: 1.15,
+      })
+    : new THREE.MeshStandardMaterial({
+        color: 0x060a12,
+        metalness: 0.35,
+        roughness: 0.12,
+        transparent: true,
+        opacity: 0.78,
+      });
 
-  const engineGlassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x0a0e14,
-    metalness: 0.25,
-    roughness: 0.06,
-    transparent: true,
-    opacity: 0.48,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.03,
-  });
+  const engineGlassMat = isPlayer
+    ? new THREE.MeshPhysicalMaterial({
+        color: 0x0a0e14,
+        metalness: 0.25,
+        roughness: 0.06,
+        transparent: true,
+        opacity: 0.48,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.03,
+      })
+    : new THREE.MeshStandardMaterial({
+        color: 0x0a0e14,
+        metalness: 0.35,
+        roughness: 0.12,
+        transparent: true,
+        opacity: 0.52,
+      });
 
-  const accentMat = new THREE.MeshPhysicalMaterial({
-    color: accentHex,
-    metalness: 0.55,
-    roughness: 0.18,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
-  });
+  const accentMat = isPlayer
+    ? new THREE.MeshPhysicalMaterial({
+        color: accentHex,
+        metalness: 0.55,
+        roughness: 0.18,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.04,
+      })
+    : new THREE.MeshStandardMaterial({
+        color: accentHex,
+        metalness: 0.55,
+        roughness: 0.22,
+      });
 
   const billetAlumMat = new THREE.MeshStandardMaterial({
     color: 0xbec7d4,
@@ -347,8 +534,8 @@ export function createCarModel(options = {}) {
     g.rotateY(-Math.PI / 2);
     const m = new THREE.Mesh(g, paintMat);
     m.position.set(x, 0, z);
-    m.castShadow = true;
-    m.receiveShadow = true;
+    m.castShadow = isPlayer;
+    m.receiveShadow = isPlayer;
     return m;
   };
   // Positioned cleanly outboard of body tub, arched OVER wheels with ~0.07m clearance!
@@ -405,19 +592,19 @@ export function createCarModel(options = {}) {
     aPillar.position.set(px, 0.94, 0.58);
     aPillar.rotation.x = -0.82;
     aPillar.rotation.z = px > 0 ? 0.14 : -0.14;
-    aPillar.castShadow = true;
+    aPillar.castShadow = isPlayer;
     bodyTilt.add(aPillar);
   });
 
   // Crisp carbon roof panel + overhead GT3 air scoop snorkel
   const roofCap = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.06, 0.80), carbonMat);
   roofCap.position.set(0, 1.195, -0.22);
-  roofCap.castShadow = true;
+  roofCap.castShadow = isPlayer;
   bodyTilt.add(roofCap);
 
   const roofScoop = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.72), carbonMat);
   roofScoop.position.set(0, 1.265, -0.34);
-  roofScoop.castShadow = true;
+  roofScoop.castShadow = isPlayer;
   bodyTilt.add(roofScoop);
   const scoopIntake = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.09, 0.04), darkTrimMat);
   scoopIntake.position.set(0, 1.27, 0.03);
@@ -506,7 +693,7 @@ export function createCarModel(options = {}) {
     bGeo.rotateY(-Math.PI / 2);
     const buttress = new THREE.Mesh(bGeo, paintMat);
     buttress.position.x = bx;
-    buttress.castShadow = true;
+    buttress.castShadow = isPlayer;
     bodyTilt.add(buttress);
   });
 
@@ -523,7 +710,7 @@ export function createCarModel(options = {}) {
 
     const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 1.98), carbonMat);
     skirt.position.set(sx * 1.03, 0.155, 0.04);
-    skirt.castShadow = true;
+    skirt.castShadow = isPlayer;
     bodyTilt.add(skirt);
 
     // Subtle ground-effect neon underglow strip along carbon skirt
@@ -552,7 +739,7 @@ export function createCarModel(options = {}) {
   // === AGGRESSIVE MULTI-PLANE FRONT SPLITTER & INTAKE ===
   const splitter = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.05, 0.62), carbonMat);
   splitter.position.set(0, 0.15, 2.26);
-  splitter.castShadow = true;
+  splitter.castShadow = isPlayer;
   bodyTilt.add(splitter);
 
   [-1.06, 1.06].forEach((ex) => {
@@ -643,7 +830,8 @@ export function createCarModel(options = {}) {
     bodyTilt.add(inner);
   });
 
-  // === AAA SHADER-DRIVEN NITROUS AFTERBURNER PLUMES (NFS HEAT / THE CREW 2 STYLE, ZERO SPARKLES) ===
+  // === SHARED AAA SHADER-DRIVEN NITROUS AFTERBURNER PLUMES (ZERO SPARKLES, 1x COMPILED SHADER) ===
+  ensureSharedNitroAssets();
   const flameGroup = new THREE.Group();
   bodyTilt.add(flameGroup);
 
@@ -651,252 +839,34 @@ export function createCarModel(options = {}) {
   nitroGroup.visible = false;
   flameGroup.add(nitroGroup);
 
-  const nitroVert = /* glsl */ `
-    uniform float uTime;
-    uniform float uIgnite;
-    uniform float uSeed;
-    varying vec2 vUv;
-    varying vec3 vNrm;
-    varying vec3 vView;
-
-    float hash(vec2 p) {
-      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-    }
-    float vnoise(vec2 p) {
-      vec2 i = floor(p);
-      vec2 f = fract(p);
-      f = f * f * (3.0 - 2.0 * f);
-      return mix(
-        mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-        mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
-        f.y
-      );
-    }
-
-    void main() {
-      vUv = uv;
-      vec3 pos = position;
-      // uv.y = 0 at exhaust mouth, 1 at plume tail tip
-      float tail = clamp(uv.y, 0.0, 1.0);
-      float swell = smoothstep(0.0, 0.25, tail);
-      float wave = vnoise(vec2(uv.x * 6.0 + uSeed, tail * 4.5 - uTime * 9.5)) - 0.5;
-      float flutter = sin(tail * 18.0 - uTime * 34.0 + uSeed * 6.2831) * 0.014;
-      float radialDisp = (wave * 0.048 + flutter) * swell * (1.0 + uIgnite * 0.4);
-
-      pos.x *= (1.0 + radialDisp * 5.2);
-      pos.y *= (1.0 + radialDisp * 5.2);
-      // Slight gentle exhaust whipping near tail tip
-      pos.x += sin(tail * 9.0 - uTime * 22.0 + uSeed * 3.1) * 0.022 * tail * tail;
-      pos.y += cos(tail * 8.0 - uTime * 19.0 + uSeed * 4.7) * 0.018 * tail * tail;
-
-      vec4 mv = modelViewMatrix * vec4(pos, 1.0);
-      vNrm = normalize(normalMatrix * normal);
-      vView = normalize(-mv.xyz);
-      gl_Position = projectionMatrix * mv;
-    }
-  `;
-
-  const nitroFrag = /* glsl */ `
-    uniform float uTime;
-    uniform float uIgnite;
-    uniform float uIsCore;
-    uniform float uAlpha;
-    uniform float uSeed;
-    varying vec2 vUv;
-    varying vec3 vNrm;
-    varying vec3 vView;
-
-    float hash(vec2 p) {
-      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-    }
-    float vnoise(vec2 p) {
-      vec2 i = floor(p);
-      vec2 f = fract(p);
-      f = f * f * (3.0 - 2.0 * f);
-      return mix(
-        mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-        mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
-        f.y
-      );
-    }
-    float fbm(vec2 p) {
-      float v = 0.0;
-      float a = 0.55;
-      for (int i = 0; i < 3; i++) {
-        v += a * vnoise(p);
-        p = p * 2.13 + vec2(1.7, -0.9);
-        a *= 0.48;
-      }
-      return v;
-    }
-
-    void main() {
-      float t = clamp(vUv.y, 0.0, 1.0);
-      // Soft cylindrical Fresnel fade eliminates hard cone edges from every angle
-      float ndv = abs(dot(normalize(vNrm), normalize(vView)));
-      float fresnel = pow(ndv, mix(1.05, 1.55, uIsCore));
-
-      // Continuous supersonic turbulent flame streaks flowing backward
-      float n1 = fbm(vec2(vUv.x * 7.5 + uSeed * 3.1, t * 4.2 - uTime * 8.6));
-      float n2 = fbm(vec2(vUv.x * 13.0 - uSeed * 2.3, t * 7.8 - uTime * 13.5));
-      float streak = mix(n1, n2, 0.42);
-
-      // Feathered supersonic tongue erosion toward the tip
-      float tipFade = 1.0 - smoothstep(mix(0.32, 0.25, uIsCore), 0.98, t + (streak - 0.5) * 0.34);
-      float mouthFade = smoothstep(0.0, 0.06, t);
-
-      // Smooth Mach shock-diamond pressure bands inside the flame
-      float machWave = 0.5 + 0.5 * cos(t * 21.0 - uTime * 20.0 + uSeed);
-      float mach = pow(machWave, 3.2) * (1.0 - smoothstep(0.08, 0.78, t)) * smoothstep(0.02, 0.14, t);
-
-      // Multi-stop cinematic plasma palette: white-cyan -> neon cyan -> cobalt -> violet tip
-      vec3 cWhite = vec3(0.95, 0.99, 1.0);
-      vec3 cCyan = vec3(0.0, 0.86, 1.0);
-      vec3 cCobalt = vec3(0.11, 0.35, 0.98);
-      vec3 cViolet = vec3(0.46, 0.17, 0.94);
-
-      vec3 col;
-      if (uIsCore > 0.5) {
-        col = mix(cWhite, cCyan, smoothstep(0.18, 0.75, t));
-        col = mix(col, cWhite, mach * 0.72);
-      } else {
-        vec3 baseCol = mix(cCyan, cCobalt, smoothstep(0.14, 0.62, t));
-        baseCol = mix(baseCol, cViolet, smoothstep(0.55, 0.96, t));
-        col = mix(baseCol, cCyan, mach * 0.55);
-        // Subtle violet ionization ring right at exhaust lip
-        col = mix(vec3(0.52, 0.28, 1.0), col, smoothstep(0.0, 0.12, t));
-      }
-
-      float bodyAlpha = mouthFade * tipFade * fresnel;
-      // Add subtle flowing intensity & explosive ignition brighten
-      float power = mix(0.88, 1.65, uIsCore) * (0.85 + streak * 0.35 + mach * 0.55) * (1.0 + uIgnite * 0.85);
-      vec3 finalRgb = col * power * bodyAlpha;
-      float finalA = clamp(bodyAlpha * uAlpha, 0.0, 1.0);
-      gl_FragColor = vec4(finalRgb * uAlpha, finalA);
-    }
-  `;
-
-  // Smooth curved rocket-plume profile via LatheGeometry (no faceted low-poly cones!)
-  const makePlumeGeo = (pts, radialSegs = 24) => {
-    const profile = pts.map(([r, len]) => new THREE.Vector2(r, len));
-    const g = new THREE.LatheGeometry(profile, radialSegs);
-    g.rotateX(-Math.PI / 2); // +Y extends backward along -Z
-    return g;
-  };
-
-  // Outer bulbous cyan-cobalt-violet plasma sheath
-  const outerPlumeGeo = makePlumeGeo([
-    [0.068, 0.0],
-    [0.105, 0.14],
-    [0.132, 0.36],
-    [0.122, 0.72],
-    [0.092, 1.22],
-    [0.056, 1.78],
-    [0.022, 2.28],
-    [0.004, 2.55],
-  ]);
-
-  // Inner incandescent white-cyan needle core
-  const innerPlumeGeo = makePlumeGeo([
-    [0.048, 0.0],
-    [0.068, 0.12],
-    [0.072, 0.34],
-    [0.056, 0.75],
-    [0.034, 1.28],
-    [0.012, 1.72],
-    [0.002, 1.92],
-  ]);
-
-  // Subtle translucent soft outer glow sheath for rich atmospheric bloom
-  const haloPlumeGeo = makePlumeGeo([
-    [0.095, 0.0],
-    [0.155, 0.22],
-    [0.185, 0.52],
-    [0.158, 1.02],
-    [0.108, 1.56],
-    [0.052, 2.15],
-    [0.008, 2.68],
-  ], 18);
-
-  const nitroShaders = [];
   const nitroPipeJets = [];
   const nitroFlares = [];
-  [-0.22, 0.22].forEach((fx, pi) => {
-    const seed = pi * 1.73 + 0.4;
+  [-0.22, 0.22].forEach((fx) => {
     const jet = new THREE.Group();
     jet.position.set(fx, 0.62, -2.47);
-
-    const outerMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uTime: { value: 0 },
-        uIgnite: { value: 0 },
-        uIsCore: { value: 0.0 },
-        uAlpha: { value: 0.85 },
-        uSeed: { value: seed },
-      },
-      vertexShader: nitroVert,
-      fragmentShader: nitroFrag,
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    const coreMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uTime: { value: 0 },
-        uIgnite: { value: 0 },
-        uIsCore: { value: 1.0 },
-        uAlpha: { value: 1.0 },
-        uSeed: { value: seed + 0.9 },
-      },
-      vertexShader: nitroVert,
-      fragmentShader: nitroFrag,
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    const haloMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uTime: { value: 0 },
-        uIgnite: { value: 0 },
-        uIsCore: { value: 0.0 },
-        uAlpha: { value: 0.36 },
-        uSeed: { value: seed + 2.1 },
-      },
-      vertexShader: nitroVert,
-      fragmentShader: nitroFrag,
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-
-    const haloMesh = new THREE.Mesh(haloPlumeGeo, haloMat);
-    const outerMesh = new THREE.Mesh(outerPlumeGeo, outerMat);
-    const coreMesh = new THREE.Mesh(innerPlumeGeo, coreMat);
-    jet.add(haloMesh);
-    jet.add(outerMesh);
-    jet.add(coreMesh);
+    jet.add(new THREE.Mesh(sharedNitroOuterGeo, sharedNitroOuterMat));
+    if (isPlayer) {
+      jet.add(new THREE.Mesh(sharedNitroCoreGeo, sharedNitroCoreMat));
+    }
     nitroGroup.add(jet);
     nitroPipeJets.push(jet);
-    nitroShaders.push(outerMat, coreMat, haloMat);
 
-    // Clean smooth muzzle glow halo right inside pipe mouth (no sparks!)
-    const flare = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: sharedGlowTex,
-        color: 0x38e8ff,
-        transparent: true,
-        opacity: 0.85,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
-    flare.position.set(fx, 0.62, -2.5);
-    flare.scale.set(0.85, 0.72, 1);
-    nitroGroup.add(flare);
-    nitroFlares.push(flare);
+    if (isPlayer) {
+      const flare = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: sharedGlowTex,
+          color: 0x38e8ff,
+          transparent: true,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      flare.position.set(fx, 0.62, -2.5);
+      flare.scale.set(0.85, 0.72, 1);
+      nitroGroup.add(flare);
+      nitroFlares.push(flare);
+    }
   });
 
   // Smooth electric-blue rear diffuser & wet-road bounce light while Nitrous fires (player car)
@@ -947,7 +917,7 @@ export function createCarModel(options = {}) {
     const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.44, 0.26), carbonMat);
     pylon.position.set(wx, 1.00, -1.98);
     pylon.rotation.x = 0.22;
-    pylon.castShadow = true;
+    pylon.castShadow = isPlayer;
     bodyTilt.add(pylon);
   });
 
@@ -956,7 +926,7 @@ export function createCarModel(options = {}) {
   bodyTilt.add(wingPivot);
 
   const mainWing = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.044, 0.30), carbonMat);
-  mainWing.castShadow = true;
+  mainWing.castShadow = isPlayer;
   wingPivot.add(mainWing);
 
   const upperFlap = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.022, 0.08), accentMat);
@@ -967,7 +937,7 @@ export function createCarModel(options = {}) {
   [-0.99, 0.99].forEach((ex) => {
     const endplate = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.22, 0.44), carbonMat);
     endplate.position.set(ex, -0.02, -0.02);
-    endplate.castShadow = true;
+    endplate.castShadow = isPlayer;
     wingPivot.add(endplate);
     const tip = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.028, 0.36), neonAccentMat);
     tip.position.set(ex, 0.06, -0.02);
@@ -1130,8 +1100,8 @@ export function createCarModel(options = {}) {
     const tireGeo = new THREE.CylinderGeometry(wd.radius, wd.radius, wd.width, 32);
     tireGeo.rotateZ(Math.PI / 2);
     const tire = new THREE.Mesh(tireGeo, tireMat);
-    tire.castShadow = true;
-    tire.receiveShadow = true;
+    tire.castShadow = isPlayer;
+    tire.receiveShadow = isPlayer;
     spinGroup.add(tire);
 
     // Rounded molded rubber tire shoulder rings (eliminates flat-cylinder look!)
@@ -1282,10 +1252,10 @@ export function createCarModel(options = {}) {
       const tNow = performance.now() * 0.001;
       const surgeLen = 1.0 + nitroIgnitePulse * 0.52;
       const surgeW = 1.0 + nitroIgnitePulse * 0.24;
-      nitroShaders.forEach((mat) => {
-        mat.uniforms.uTime.value = tNow;
-        mat.uniforms.uIgnite.value = nitroIgnitePulse;
-      });
+      sharedNitroUniformTime.value = tNow;
+      if (isPlayer) {
+        sharedNitroUniformIgnite.value = nitroIgnitePulse;
+      }
       nitroPipeJets.forEach((jet, ji) => {
         const breathe = 0.96 + Math.sin(tNow * 24 + ji * 1.9) * 0.06;
         jet.scale.set(surgeW, surgeW, breathe * surgeLen);
@@ -1322,10 +1292,17 @@ export function createCarModel(options = {}) {
     updateVisuals,
     dispose() {
       root.traverse((o) => {
-        if (o.geometry) o.geometry.dispose();
+        if (o.geometry && o.geometry !== sharedNitroOuterGeo && o.geometry !== sharedNitroCoreGeo) {
+          o.geometry.dispose();
+        }
         if (o.material) {
-          if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose());
-          else o.material.dispose();
+          if (Array.isArray(o.material)) {
+            o.material.forEach((m) => {
+              if (m !== sharedNitroOuterMat && m !== sharedNitroCoreMat) m.dispose();
+            });
+          } else if (o.material !== sharedNitroOuterMat && o.material !== sharedNitroCoreMat) {
+            o.material.dispose();
+          }
         }
       });
     },
