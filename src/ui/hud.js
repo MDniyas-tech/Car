@@ -877,42 +877,96 @@ export class RaceHUD {
       });
     });
 
-    // Interactive GT3 steering wheel rotary drag (multi-touch safe)
+    // Precision multi-touch GT3 steering wheel rotary controller (fixed unrotated center,
+    // hub-flip protection, true 1:1 cumulative angle & progressive motorsport curve!)
     if (this.elWheel) {
+      const wheelWrap = this.elWheel.parentElement || this.elWheel;
       let activePid = null;
-      let startPointerRad = 0;
-      let startWheelDeg = 0;
-      const getPointerRad = (e) => {
-        const r = this.elWheel.getBoundingClientRect();
-        return Math.atan2(e.clientY - (r.top + r.height * 0.5), e.clientX - (r.left + r.width * 0.5));
+      let centerX = 0;
+      let centerY = 0;
+      let wheelRadius = 80;
+      let prevPointerRad = 0;
+      let rawCumulativeDeg = 0;
+      let hubMode = false;
+
+      const MAX_LOCK_DEG = 115;
+      const DEADZONE_DEG = 2.5;
+
+      const applyWheelAngle = (deg) => {
+        this.wheelAngle = Math.max(-MAX_LOCK_DEG, Math.min(MAX_LOCK_DEG, deg));
+        const absDeg = Math.abs(this.wheelAngle);
+        let linear = 0;
+        if (absDeg > DEADZONE_DEG) {
+          linear = (absDeg - DEADZONE_DEG) / (MAX_LOCK_DEG - DEADZONE_DEG);
+        }
+        // Subtle progressive curve for laser-accurate straight-line control + full cornering authority
+        const curved = Math.pow(Math.max(0, Math.min(1, linear)), 1.22);
+        // CCW (negative CSS rotation) = Left (+1), CW (positive) = Right (-1)
+        this.wheelValue = this.wheelAngle === 0 ? 0 : -Math.sign(this.wheelAngle) * curved;
+        this._renderWheelTransform();
+        this.cb.onAnalogSteer?.(this.wheelValue);
       };
-      this.elWheel.addEventListener('pointerdown', (e) => {
+
+      const startDrag = (e) => {
         e.preventDefault();
         if (activePid !== null) return;
         activePid = e.pointerId;
         this.wheelDragging = true;
+        if (this._wheelRaf) {
+          cancelAnimationFrame(this._wheelRaf);
+          this._wheelRaf = 0;
+        }
         this.elWheel.classList.add('active');
-        this.elWheel.setPointerCapture?.(e.pointerId);
-        startPointerRad = getPointerRad(e);
-        startWheelDeg = this.wheelAngle;
-      });
-      this.elWheel.addEventListener('pointermove', (e) => {
+        wheelWrap.setPointerCapture?.(e.pointerId);
+
+        // Read FIXED unrotated center ONCE from wrapper (never from rotating SVG!)
+        const rect = wheelWrap.getBoundingClientRect();
+        centerX = rect.left + rect.width * 0.5;
+        centerY = rect.top + rect.height * 0.5;
+        wheelRadius = Math.max(48, Math.min(rect.width, rect.height) * 0.5);
+
+        const dx = e.clientX - centerX;
+        const dy = e.clientY - centerY;
+        hubMode = Math.hypot(dx, dy) < 22;
+        prevPointerRad = Math.atan2(dy, dx);
+        rawCumulativeDeg = this.wheelAngle;
+      };
+
+      const moveDrag = (e) => {
         if (e.pointerId !== activePid || !this.wheelDragging) return;
         e.preventDefault();
-        const curRad = getPointerRad(e);
-        let deltaRad = curRad - startPointerRad;
-        // Shortest wrapped angle delta so crossing ±180° never snaps
+        const dx = e.clientX - centerX;
+        const dy = e.clientY - centerY;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist < 22) {
+          // Near center hub: blend safely to horizontal drag so atan2 can NEVER snap 180°!
+          hubMode = true;
+          const horizDeg = (dx / wheelRadius) * MAX_LOCK_DEG;
+          rawCumulativeDeg = Math.max(-MAX_LOCK_DEG - 25, Math.min(MAX_LOCK_DEG + 25, horizDeg));
+          applyWheelAngle(rawCumulativeDeg);
+          prevPointerRad = Math.atan2(dy, dx);
+          return;
+        }
+
+        const curRad = Math.atan2(dy, dx);
+        if (hubMode) {
+          // Leaving center hub cleanly without a jump
+          hubMode = false;
+          prevPointerRad = curRad;
+          return;
+        }
+
+        let deltaRad = curRad - prevPointerRad;
+        // Shortest wrapped delta across ±π boundary
         deltaRad = Math.atan2(Math.sin(deltaRad), Math.cos(deltaRad));
-        startPointerRad = curRad;
-        startWheelDeg = Math.max(-105, Math.min(105, startWheelDeg + (deltaRad * 180) / Math.PI));
-        this.wheelAngle = startWheelDeg;
-        const dead = 3.0;
-        const eff = Math.abs(this.wheelAngle) < dead ? 0 : this.wheelAngle - Math.sign(this.wheelAngle) * dead;
-        // CCW (negative CSS rotation) = Left (+1), CW (positive) = Right (-1)
-        this.wheelValue = Math.max(-1, Math.min(1, -eff / 92));
-        this._renderWheelTransform();
-        this.cb.onAnalogSteer?.(this.wheelValue);
-      });
+        prevPointerRad = curRad;
+
+        // Track cumulative angle with modest soft over-travel buffer so unwinding feels 1:1
+        rawCumulativeDeg = Math.max(-MAX_LOCK_DEG - 18, Math.min(MAX_LOCK_DEG + 18, rawCumulativeDeg + (deltaRad * 180) / Math.PI));
+        applyWheelAngle(rawCumulativeDeg);
+      };
+
       const releaseWheel = (e) => {
         if (e.pointerId !== activePid) return;
         activePid = null;
@@ -920,9 +974,12 @@ export class RaceHUD {
         this.elWheel.classList.remove('active');
         this._startWheelSpringReturn();
       };
-      this.elWheel.addEventListener('pointerup', releaseWheel);
-      this.elWheel.addEventListener('pointercancel', releaseWheel);
-      this.elWheel.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      wheelWrap.addEventListener('pointerdown', startDrag);
+      wheelWrap.addEventListener('pointermove', moveDrag);
+      wheelWrap.addEventListener('pointerup', releaseWheel);
+      wheelWrap.addEventListener('pointercancel', releaseWheel);
+      wheelWrap.addEventListener('contextmenu', (e) => e.preventDefault());
     }
 
     // Tilt sensitivity & recalibration
@@ -1133,8 +1190,8 @@ export class RaceHUD {
       }
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      this.wheelAngle *= Math.exp(-15 * dt);
-      if (Math.abs(this.wheelAngle) < 0.35) {
+      this.wheelAngle *= Math.exp(-13 * dt);
+      if (Math.abs(this.wheelAngle) < 0.4) {
         this.wheelAngle = 0;
         this.wheelValue = 0;
         this._renderWheelTransform();
@@ -1142,7 +1199,10 @@ export class RaceHUD {
         this._wheelRaf = 0;
         return;
       }
-      this.wheelValue = Math.max(-1, Math.min(1, -this.wheelAngle / 95));
+      const absDeg = Math.abs(this.wheelAngle);
+      const lin = absDeg > 2.5 ? (absDeg - 2.5) / 112.5 : 0;
+      const curved = Math.pow(Math.max(0, Math.min(1, lin)), 1.22);
+      this.wheelValue = -Math.sign(this.wheelAngle) * curved;
       this._renderWheelTransform();
       this.cb.onAnalogSteer?.(this.wheelValue);
       this._wheelRaf = requestAnimationFrame(tick);
