@@ -131,8 +131,8 @@ export class CameraRig {
   snapToCar(car) {
     const fx = Math.sin(car.yaw);
     const fz = Math.cos(car.yaw);
-    this.pos.set(car.x - fx * 6.9, car.y + 2.5, car.z - fz * 6.9);
-    this.look.set(car.x + fx * 6.5, car.y + 1.08, car.z + fz * 6.5);
+    this.pos.set(car.x - fx * 5.1, car.y + 2.05, car.z - fz * 5.1);
+    this.look.set(car.x + fx * 6.5, car.y + 0.96, car.z + fz * 6.5);
     this.roll = 0;
     this.camera.position.copy(this.pos);
     this.camera.up.set(0, 1, 0);
@@ -163,7 +163,7 @@ export class CameraRig {
     }
   }
 
-  updateOrbit(dt, car, radius = 6.3, height = 2.05) {
+  updateOrbit(dt, car, radius = 5.3, height = 1.78) {
     // Smooth spline dolly title-screen flyover sweeping past hero car & skyline
     this.flyT = (this.flyT + dt * 0.042) % 1;
     const localPt = this.flyCurve.getPointAt(this.flyT);
@@ -207,7 +207,7 @@ export class CameraRig {
 
     const desiredPos = new THREE.Vector3();
     const desiredLook = new THREE.Vector3();
-    let targetFov = 58 + speedRatio * 14 + highSpeedFrac * 8.5 + (car.boosting ? 11.5 : 0) + this.fovKick;
+    let targetFov = 56 + speedRatio * 14 + highSpeedFrac * 8.5 + (car.boosting ? 11.5 : 0) + this.fovKick;
     this.fovKick = damp(this.fovKick, 0, 7.5, dt);
 
     let posRate = this.lookBehind ? 28.0 : 10.5;
@@ -215,18 +215,18 @@ export class CameraRig {
     let targetRoll = this.lookBehind ? 0 : clamp(-car.yawRate * speedRatio * 0.024, -0.052, 0.052);
 
     if (this.modeIndex === 0) {
-      const dist = this.lookBehind ? 6.8 : 6.7 + speedRatio * 1.4 + (car.boosting ? 0.95 : 0);
-      const height = this.lookBehind ? 2.2 : 2.5 + speedRatio * 0.28;
-      const latOffset = this.lookBehind ? 0 : clamp(-car.lateralSpeed * 0.08, -0.8, 0.8) + car.steerInput * 0.58;
+      const dist = this.lookBehind ? 5.4 : 4.95 + speedRatio * 0.85 + (car.boosting ? 0.55 : 0);
+      const height = this.lookBehind ? 1.95 : 2.02 + speedRatio * 0.2;
+      const latOffset = this.lookBehind ? 0 : clamp(-car.lateralSpeed * 0.06, -0.62, 0.62) + car.steerInput * 0.46;
       desiredPos.set(
         car.x - fx * dist * dir + rx * latOffset,
         car.y + height,
         car.z - fz * dist * dir + rz * latOffset
       );
       desiredLook.set(
-        car.x + fx * (this.lookBehind ? -6.5 : 8.5 + speedRatio * 2.5) + rx * (this.lookBehind ? 0 : car.steerInput * 1.1),
-        car.y + 1.04,
-        car.z + fz * (this.lookBehind ? -6.5 : 8.5 + speedRatio * 2.5) + rz * (this.lookBehind ? 0 : car.steerInput * 1.1)
+        car.x + fx * (this.lookBehind ? -5.8 : 7.5 + speedRatio * 2.2) + rx * (this.lookBehind ? 0 : car.steerInput * 0.9),
+        car.y + 0.96,
+        car.z + fz * (this.lookBehind ? -5.8 : 7.5 + speedRatio * 2.2) + rz * (this.lookBehind ? 0 : car.steerInput * 0.9)
       );
       if (!this.lookBehind) {
         posRate = this.transitionTimer > 0 ? 7.5 : 10.5;
