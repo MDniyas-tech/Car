@@ -270,6 +270,14 @@ export class RaceHUD {
           <span class="pc-p">P</span><span class="pc-num" id="pc-num">7</span><span class="pc-tot" id="pc-tot">/ 12</span>
         </div>
 
+        <!-- Always-visible live Lap Counter pill tucked cleanly beneath the circular minimap -->
+        <div class="lap-corner" id="lap-corner" aria-label="Current Lap">
+          <span class="lc-lbl">LAP</span>
+          <span class="lc-cur" id="lc-cur">1</span>
+          <span class="lc-sep">/</span>
+          <span class="lc-tot" id="lc-tot">3</span>
+        </div>
+
         <!-- Always-visible Right-Side Nitrous Oxide (N2O) Bottle Gauge -->
         <div class="nitro-meter nitro-bottle" id="nitro-meter" aria-label="Nitrous Bottle Gauge">
           <div class="nb-valve">
@@ -585,6 +593,8 @@ export class RaceHUD {
     this.elPosTotal = q('hud-pos-total');
     this.elPcNum = q('pc-num');
     this.elPcTot = q('pc-tot');
+    this.elLcCur = q('lc-cur');
+    this.elLcTot = q('lc-tot');
     this.elNitroMeter = q('nitro-meter');
     this.elNmFill = q('nm-fill');
     this.elNmPct = q('nm-pct');
@@ -1255,8 +1265,12 @@ export class RaceHUD {
     if (this.elPosTotal) this.elPosTotal.textContent = `/ ${totalCars}`;
     if (this.elPcNum) this.elPcNum.textContent = String(position);
     if (this.elPcTot) this.elPcTot.textContent = `/ ${totalCars}`;
-    this.elLap.textContent = String(Math.max(1, Math.min(totalLaps, player.lap || 1)));
-    this.elLapsTotal.textContent = String(totalLaps);
+    const lapCurStr = String(Math.max(1, Math.min(totalLaps, player.lap || 1)));
+    const lapTotStr = String(totalLaps);
+    this.elLap.textContent = lapCurStr;
+    this.elLapsTotal.textContent = lapTotStr;
+    if (this.elLcCur) this.elLcCur.textContent = lapCurStr;
+    if (this.elLcTot) this.elLcTot.textContent = lapTotStr;
     this.elTime.textContent = formatTime(player.currentLapTime);
     this.elBest.textContent = formatTime(player.bestLapTime);
 

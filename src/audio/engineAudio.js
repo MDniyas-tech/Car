@@ -724,18 +724,34 @@ export class EngineAudio {
   }
 
   playCountdownBeep(go = false) {
-    if (!this.initialized || this.muted) return;
-    this.duckTimer = 0.55;
+    if (!this.initialized) this.unlock();
+    if (!this.initialized || !this.ctx || this.muted) return;
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    this.duckTimer = 0.65;
     const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.type = go ? 'triangle' : 'sine';
-    osc.frequency.setValueAtTime(go ? 987.77 : 523.25, t);
-    g.gain.setValueAtTime(go ? 0.34 : 0.28, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + (go ? 0.56 : 0.24));
-    osc.connect(g).connect(this.bus);
-    osc.start(t);
-    osc.stop(t + (go ? 0.58 : 0.26));
+    const freqs = go ? [1174.66, 1760.0] : [587.33, 1174.66];
+    const dur = go ? 0.56 : 0.24;
+    freqs.forEach((f, idx) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = go ? 'triangle' : (idx === 0 ? 'square' : 'sine');
+      osc.frequency.setValueAtTime(f, t);
+      if (go && idx === 1) {
+        osc.frequency.exponentialRampToValueAtTime(f * 1.03, t + 0.16);
+      }
+      const peak = go ? (idx === 0 ? 0.34 : 0.24) : (idx === 0 ? 0.20 : 0.22);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(peak, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = go ? 4200 : 2400;
+      osc.connect(filter).connect(g).connect(this.bus);
+      osc.start(t);
+      osc.stop(t + dur + 0.03);
+    });
   }
 
   playLapChime(final = false) {

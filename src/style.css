@@ -673,6 +673,67 @@ body {
   .pos-corner .pc-tot { font-size: 0.78rem; }
 }
 
+/* Always-visible live Lap Counter pill tucked cleanly beneath the top-left minimap */
+.lap-corner {
+  display: none;
+  position: fixed;
+  top: max(214px, calc(env(safe-area-inset-top, 12px) + 204px));
+  left: max(12px, env(safe-area-inset-left, 12px));
+  min-width: 196px;
+  align-items: baseline;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(9, 13, 20, 0.68);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  backdrop-filter: blur(8px);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-style: italic;
+  line-height: 1;
+  pointer-events: none;
+  z-index: 9;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+}
+
+.race-hud.clean-view .lap-corner {
+  display: flex;
+}
+
+.lc-lbl {
+  font-size: 0.76rem;
+  letter-spacing: 0.16em;
+  color: #7dd3fc;
+  margin-right: 2px;
+}
+
+.lc-cur {
+  font-size: 1.35rem;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-sep,
+.lc-tot {
+  font-size: 0.96rem;
+  color: rgba(248, 250, 252, 0.65);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 900px), (max-height: 560px) {
+  .lap-corner {
+    top: max(144px, calc(env(safe-area-inset-top, 8px) + 138px));
+    left: max(10px, env(safe-area-inset-left, 10px));
+    min-width: 132px;
+    padding: 4px 10px;
+    gap: 4px;
+  }
+  .lc-lbl { font-size: 0.64rem; }
+  .lc-cur { font-size: 1.08rem; }
+  .lc-sep, .lc-tot { font-size: 0.8rem; }
+}
+
 /* Always-visible Right-Side Nitrous Oxide (N2O) Bottle Gauge */
 .nitro-meter.nitro-bottle {
   position: fixed;
