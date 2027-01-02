@@ -195,6 +195,7 @@ export class RaceHUD {
             <button class="icon-btn" id="btn-touch" title="Toggle On-Screen Touch Controls">Touch</button>
             <button class="icon-btn" id="btn-mute" title="Toggle Audio (M)">SFX</button>
             <button class="icon-btn" id="btn-fs" title="Toggle Fullscreen">&#9974;</button>
+            <button class="icon-btn" id="btn-hud-toggle" title="Show/Hide HUD">HUD</button>
             <button class="icon-btn" id="btn-pause" title="Pause &amp; Settings (Esc)">Pause</button>
           </div>
         </div>
@@ -409,6 +410,8 @@ export class RaceHUD {
     this.elBtnCam = q('btn-cam');
     this.elBtnLine = q('btn-line');
     this.elBtnMute = q('btn-mute');
+    this.elBtnHudToggle = q('btn-hud-toggle');
+    this.hudManuallyShown = false;
     this.elBtnTouch = q('btn-touch');
     this.elBtnInstall = q('btn-install-app');
     this.elTouchControls = q('touch-controls');
@@ -590,6 +593,13 @@ export class RaceHUD {
     });
     this.root.querySelector('#btn-fs').addEventListener('click', () => this.cb.onToggleFullscreen?.());
     this.root.querySelector('#btn-pause').addEventListener('click', () => this.cb.onTogglePause?.());
+    if (this.elBtnHudToggle) {
+      this.elBtnHudToggle.addEventListener('click', () => {
+        this.hudManuallyShown = !this.hudManuallyShown;
+        this.elRaceHud.classList.toggle('clean-view', !this.hudManuallyShown);
+        this.elBtnHudToggle.classList.toggle('active', this.hudManuallyShown);
+      });
+    }
     this.root.querySelector('#btn-resume').addEventListener('click', () => this.cb.onTogglePause?.());
     this.root.querySelector('#btn-restart-pause').addEventListener('click', () => this.cb.onStartRace?.());
     this.root.querySelector('#btn-garage-pause').addEventListener('click', () => this.cb.onReturnGarage?.());
@@ -693,6 +703,12 @@ export class RaceHUD {
   setMode(mode) {
     this.elMenu.classList.toggle('hidden', mode !== 'menu');
     this.elRaceHud.classList.toggle('visible', mode === 'countdown' || mode === 'racing' || mode === 'paused');
+    // Automatically hide all HUD telemetry once the race starts (keeps touch pedals + tiny HUD/Pause toggle!)
+    if (mode === 'countdown') {
+      this.hudManuallyShown = false;
+      this.elBtnHudToggle?.classList.remove('active');
+    }
+    this.elRaceHud.classList.toggle('clean-view', mode === 'racing' && !this.hudManuallyShown);
     this.elPauseModal.classList.toggle('visible', mode === 'paused');
     this.elResultsModal.classList.toggle('visible', mode === 'finished');
     if (mode !== 'countdown') this.elLightsWrap.classList.remove('visible');
