@@ -585,11 +585,11 @@ body {
 /* Keep a sleek circular minimap visible in top-left during racing on both browser & phone */
 .race-hud.clean-view .minimap-wrap {
   position: fixed;
-  top: max(10px, env(safe-area-inset-top, 10px));
-  left: max(10px, env(safe-area-inset-left, 10px));
-  width: 118px;
-  height: 118px;
-  padding: 8px;
+  top: max(12px, env(safe-area-inset-top, 12px));
+  left: max(12px, env(safe-area-inset-left, 12px));
+  width: 196px;
+  height: 196px;
+  padding: 12px;
   border-radius: 50%;
   background: rgba(9, 13, 20, 0.62);
   border: 1px solid rgba(56, 189, 248, 0.38);
@@ -599,9 +599,9 @@ body {
 
 @media (max-width: 900px), (max-height: 560px) {
   .race-hud.clean-view .minimap-wrap {
-    width: 84px;
-    height: 84px;
-    padding: 6px;
+    width: 132px;
+    height: 132px;
+    padding: 9px;
   }
 }
 
@@ -735,9 +735,9 @@ body {
 }
 
 .minimap-wrap {
-  width: 158px;
-  height: 158px;
-  padding: 10px;
+  width: 220px;
+  height: 220px;
+  padding: 12px;
   border-radius: 14px;
   background: var(--bg-glass-strong);
   border: 1px solid var(--border-glass);
@@ -1604,7 +1604,7 @@ body {
   .menu-screen { padding: 14px; }
   .hud-top-left { top: 12px; left: 12px; }
   .hud-top-right { top: 12px; right: 12px; }
-  .minimap-wrap { width: 100px; height: 100px; padding: 6px; }
+  .minimap-wrap { width: 144px; height: 144px; padding: 8px; }
   .speed-cluster { top: 12px; bottom: auto; right: auto; left: 50%; transform: translateX(-50%) scale(0.76); transform-origin: top center; width: 196px; padding: 10px 12px; }
   .speed-num { font-size: 2.5rem; }
   .hud-bottom-left { display: none; }
